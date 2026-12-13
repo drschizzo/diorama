@@ -23,7 +23,7 @@ const C = {
     chargement: 'On allume l’atelier…', charge: (n, k) => `On déballe les pièces… ${k} / ${n}`, pose: 'On dispose l’établi…',
     pieces: n => `${n} pièce${n > 1 ? 's' : ''}`, livres: n => `${n} livre${n > 1 ? 's' : ''}`, chercher: 'Chercher un livre, une pièce…', livre: 'Livre', taille: 'Taille', posee: 'Posée à', page: 'Double page',
     voir: 'La voir dans son livre', reposer: 'La reposer', touches: 'Glisser : tourner · molette : approcher · ← → : pièce voisine · Échap : reposer',
-    precedente: '← pièce précédente', suivante: 'pièce suivante →', cm: v => `${v} cm de haut (à l’échelle du livre)`, s: v => `${v} s de la scène`,
+    precedente: '← pièce précédente', suivante: 'pièce suivante →', cm: v => `${v} cm de haut (à l’échelle du livre)`, reduite: n => `réduite au 1/${n}`, reduiteLong: n => `posée ici réduite au 1/${n} : elle ne tiendrait pas sur l’établi`, s: v => `${v} s de la scène`,
     vide: 'Aucune pièce sur l’établi pour l’instant.<br>Balise des pièces dans un scene.js (<code>obj.userData.coulisses = { nom, note }</code>),<br>puis lance <code>./diorama coulisses &lt;nom&gt;</code>.' },
   en: { titrePage: 'Behind the scenes — paper dioramas', marque: 'Paper dioramas', titre: 'Behind the scenes', retour: '← The library',
     compte: (p, l) => `${p} piece${p > 1 ? 's' : ''} taken out of ${l} book${l > 1 ? 's' : ''}`,
@@ -31,7 +31,7 @@ const C = {
     chargement: 'Switching on the workshop…', charge: (n, k) => `Unpacking the pieces… ${k} / ${n}`, pose: 'Laying out the bench…',
     pieces: n => `${n} piece${n > 1 ? 's' : ''}`, livres: n => `${n} book${n > 1 ? 's' : ''}`, chercher: 'Search a book, a piece…', livre: 'Book', taille: 'Size', posee: 'Posed at', page: 'Spread',
     voir: 'See it in its book', reposer: 'Put it down', touches: 'Drag: turn · scroll: zoom · ← →: next piece · Esc: put down',
-    precedente: '← previous piece', suivante: 'next piece →', cm: v => `${v} cm tall (at the book’s scale)`, s: v => `${v} s into the scene`,
+    precedente: '← previous piece', suivante: 'next piece →', cm: v => `${v} cm tall (at the book’s scale)`, reduite: n => `scaled 1:${n}`, reduiteLong: n => `shown here at 1:${n}: it would not fit on the bench`, s: v => `${v} s into the scene`,
     vide: 'No pieces on the bench yet.<br>Tag pieces in a scene.js (<code>obj.userData.coulisses = { nom, note }</code>),<br>then run <code>./diorama coulisses &lt;name&gt;</code>.' },
 }[L];
 
@@ -153,12 +153,12 @@ function fitText(c, txt, maxW, size, style = 'italic') {
 }
 function wrap(c, txt, maxW) { const out = []; let line = ''; for (const w of txt.split(' ')) { const t = line ? line + ' ' + w : w; if (c.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; } out.push(line); return out; }
 // chevalet : carte kraft pliée, le nom de la pièce et son numéro
-function chevalet(nom, num) {
+function chevalet(nom, num, k = 1) {
   const { cv, c, w, h } = canvas(640, 220), rnd = mulberry32(hash(nom));
   c.fillStyle = kraft; c.fillRect(0, 0, w, h); speckle(c, w, h, 5000, rnd, .08);
   c.strokeStyle = 'rgba(70,40,20,.35)'; c.lineWidth = 2; c.strokeRect(14, 14, w - 28, h - 28);
   c.fillStyle = '#3a2414'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = `13px ${SERIF}`; c.fillStyle = 'rgba(58,36,20,.7)'; c.font = `italic 26px ${SERIF}`; c.fillText(`n° ${num}`, w / 2, 46);
+  c.font = `13px ${SERIF}`; c.fillStyle = 'rgba(58,36,20,.7)'; c.font = `italic 26px ${SERIF}`; c.fillText(`n° ${num}${k < 1 ? ` · ${C.reduite(Math.round(1 / k))}` : ''}`, w / 2, 46);
   c.fillStyle = '#2e1c10'; fitText(c, nom, w - 70, 50); const lines = wrap(c, nom, w - 70);
   if (lines.length > 1) { fitText(c, lines.reduce((a, b) => a.length > b.length ? a : b), w - 70, 40); }
   const L2 = wrap(c, nom, w - 70).slice(0, 2); L2.forEach((l, i) => c.fillText(l, w / 2, 120 + (i - (L2.length - 1) / 2) * 44));
@@ -318,13 +318,16 @@ const ordonner = L => [...L].sort((a, b) => FAMS.indexOf(familleDe(a)) - FAMS.in
 // ---------------------------------------------------------------- disposition de l'établi (sans rien charger)
 const pieces = [], plateaux = [], sections = [];
 const BACK = -.98, GAP = .14; let FRONT = 1;
+const HMAX = .62, LMAX = .9;          // encombrement maximal d'une pièce sur l'établi (hauteur, emprise)
 function disposer(lots) {
   let x = 0;
   for (const lot of lots) {
     // une nouvelle famille : un peu de bois nu, et son enseigne épinglée au liège
     const fam = familleDe(lot.b);
     if (sections.at(-1)?.id !== fam) { if (sections.length) x += .5; sections.push({ id: fam, x0: x, debut: plateaux.length }); }
-    const items = lot.f.pieces.map((p, i) => ({ p, num: i + 1, size: new THREE.Vector3(...(p.taille || [.1, .1, .1])) }));
+    const items = lot.f.pieces.map((p, i) => ({ p, num: i + 1, vraie: new THREE.Vector3(...(p.taille || [.1, .1, .1])) }));
+    // les pièces trop grandes pour l'établi (une tour, un navire) y sont posées en réduction : 1/2, 1/3… au plus juste
+    for (const it of items) { const k = Math.min(1, HMAX / it.vraie.y, LMAX / Math.max(it.vraie.x, it.vraie.z)); it.k = k < 1 ? 1 / Math.ceil(1 / k - 1e-6) : 1; it.size = it.vraie.clone().multiplyScalar(it.k); }
     for (const it of items) it.grand = it.size.y > .22 || Math.max(it.size.x, it.size.z) > .3;
     const fond = items.filter(it => it.grand).sort((a, b) => b.size.y - a.size.y), devant = items.filter(it => !it.grand);
     // au fond, les grandes pièces, la plus haute au centre ; devant, les petites alignées avec leur chevalet
@@ -396,10 +399,10 @@ async function garnir(i) {
   const cols = palette(pl);
   for (const it of pl.items) {
     if (!it.obj) continue;
-    const g = new THREE.Group(); g.add(it.obj); g.position.copy(it.pos); g.position.y = .004; G.add(g);
+    const g = new THREE.Group(); g.add(it.obj); g.position.copy(it.pos); g.position.y = .004; it.obj.scale.setScalar(it.k); G.add(g);
     it.obj.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; for (const m of [].concat(o.material)) habiller(m); o.userData.piece = it; } });
     it.g = g; it.y0 = .004; it.lift = 0;
-    const ch = chevalet(it.p.nom, it.num); ch.position.copy(it.label); ch.position.y = .004; ch.rotation.y = (rnd() - .5) * .12; G.add(ch);
+    const ch = chevalet(it.p.nom, it.num, it.k); ch.position.copy(it.label); ch.position.y = .004; ch.rotation.y = (rnd() - .5) * .12; G.add(ch);
   }
   // l'affiche du livre et deux patrons, épinglés au liège
   const titre = tr(lot.b, 'titre'), sous = [tr(lot.b, 'date') || lot.b.annee, tr(lot.b, 'lieu')].filter(Boolean).join(' · ');
@@ -512,10 +515,10 @@ function examiner(it) {
   const v = vuePiece(it), large = innerWidth > 900, b = it.plateau.lot.b;
   controls.enabled = false; voler(v, 1.3, large ? Math.min(440, innerWidth * .38) / 2 : 0);
   controls.minDistance = v.r * .7; controls.maxDistance = v.r * 8;
-  const h = Math.round(it.size.y * 50 * 10) / 10;           // 1 unité ≈ 50 cm de maquette
+  const h = Math.round(it.vraie.y * 50 * 10) / 10;          // 1 unité ≈ 50 cm de maquette ; la vraie taille, pas celle de la réduction
   ui.fiche.innerHTML = `<div class="livre">${esc(tr(b, 'titre'))}</div><h2>${esc(it.p.nom)}</h2>${it.p.note ? `<p class="note">${esc(it.p.note)}</p>` : ''}
     <dl><dt>${C.livre}</dt><dd>${esc(tr(b, 'titre'))}${b.date || b.annee ? ` · ${esc(tr(b, 'date') || b.annee)}` : ''}</dd>
-    <dt>${C.taille}</dt><dd>${C.cm(h)}</dd><dt>${C.posee}</dt><dd>${C.s(it.p.t)}${(b.pages || 1) > 1 ? ` · ${C.page} ${it.p.page}` : ''}</dd></dl>
+    <dt>${C.taille}</dt><dd>${C.cm(h)}${it.k < 1 ? `<br><i>${C.reduiteLong(Math.round(1 / it.k))}</i>` : ''}</dd><dt>${C.posee}</dt><dd>${C.s(it.p.t)}${(b.pages || 1) > 1 ? ` · ${C.page} ${it.p.page}` : ''}</dd></dl>
     <div class="actions"><a id="voir" href="${b.url}">${C.voir}</a><button id="reposer">${C.reposer}</button></div>
     <div class="touches">${C.touches}</div>
     <div class="suite"><button id="prec">${C.precedente}</button><button id="suiv">${C.suivante}</button></div>`;

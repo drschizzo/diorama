@@ -277,9 +277,7 @@ else {
 async function exporterCoulisses() {
   const E = await import('diorama'), THREE = E.THREE;
   const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
-  // moteurs anciens (0.9.x, une seule page, sans __dbg ni pagesTL) : la page est le monde, le temps celui de TL
-  const pages = window.__dbg?.pages || [E.world], PT = E.pagesTL ? E.pagesTL() : [{ press: E.TL.press }], SLOW = window.SLOW || 1, glow = new Set(E.glowMats || []);
-  const racine = window.__dbg?.scene || E.scene;
+  const pages = window.__dbg.pages, PT = E.pagesTL(), SLOW = window.SLOW || 1, glow = new Set(E.glowMats || []), racine = window.__dbg.scene;
   const found = []; pages.forEach((W, k) => W.traverse(o => { if (o.userData.coulisses) found.push({ o, k }); }));
   const same = (tx, ref) => tx && ref && tx.image === ref.image;
   const conv = m => {
