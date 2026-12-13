@@ -101,7 +101,7 @@ export function verifierPaquet(root, dir, { central = false } = {}) {
     if (tete.toString('latin1', 4, 8) !== 'ftyp') erreurs.push(`apercu/${FILM} : pas un fichier MP4`);
     if (t > LIMITE_FILM) erreurs.push(`apercu/${FILM} trop lourd (${(t / 1048576).toFixed(1)} Mo > ${LIMITE_FILM / 1048576} Mo) : ./diorama film ${fiche.id} --crf 30`);
     if (!central && fs.existsSync(f('scene.js')) && fs.statSync(f('scene.js')).mtimeMs > fs.statSync(film).mtimeMs) avertissements.push(`apercu/${FILM} plus ancien que la scène : ./diorama film ${fiche.id}`);
-  } else if (!central) avertissements.push(`pas de film pour les appareils sans 3D : ./diorama film ${fiche.id} (facultatif)`);
+  }
   erreurs.push(...verifierCoulisses(dir));
   if (!central && fs.existsSync(f('coulisses/pieces.json')) && fs.existsSync(f('scene.js')) && fs.statSync(f('scene.js')).mtimeMs > fs.statSync(f('coulisses/pieces.json')).mtimeMs)
     avertissements.push(`coulisses plus anciennes que la scène : ./diorama coulisses ${fiche.id} pour les refaire`);
