@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/diorama.schema.json",
   "id": "premier-vol-1903",
+  "version": "1.0.0",
   "titre": "Premier vol motorisé",
   "sousTitre": "Kill Devil Hills, Caroline du Nord — 17 décembre 1903",
   "famille": "evenement",

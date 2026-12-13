@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/diorama.schema.json",
   "id": "montgolfiere-1783",
+  "version": "1.0.0",
   "titre": "La Montgolfière de Versailles",
   "sousTitre": "Versailles — 19 septembre 1783, une heure de l’après-midi",
   "famille": "evenement",
@@ -28,5 +29,19 @@
     "« L’Art de voyager dans les airs, ou les ballons » (1784)",
     "Château de Versailles",
     "« Expérience aérostatique faite à Versailles le 19 sept. 1783 », estampe (Smithsonian NASM, Met)"
-  ]
+  ],
+  "traductions": {
+    "en": {
+      "titre": "The Montgolfier Balloon at Versailles",
+      "sousTitre": "Versailles — 19 September 1783, one in the afternoon",
+      "date": "19 September 1783",
+      "lieu": "Palace of Versailles",
+      "resume": "In the palace courtyard, before Louis XVI and the court, the azure balloon bearing the king’s cipher fills above a straw fire. A sheep, a rooster and a duck rise in their wicker cage, then land in the woods of Vaucresson.",
+      "tags": [
+        "ballooning",
+        "Ancien Régime",
+        "18th century"
+      ]
+    }
+  }
 }

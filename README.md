@@ -11,6 +11,8 @@ diorama                 raccourci : ./diorama <commande> [nom] [options]
 moteur/engine.js        moteur papier, version de développement
 moteur/versions/        versions figées du moteur + registre.json (empreintes)
 moteur/versions.mjs     versions, lecteurs générés, contrôles
+moteur/publication.mjs  règles de publication (aussi utilisées par la bibliothèque centrale)
+publication.json        où ./diorama publier envoie les dioramas
 moteur/capture.mjs      serveur, rendu et contrôles (Chrome headless via puppeteer-core)
 moteur/catalogue.mjs    lit et valide les fiches diorama.json, construit le catalogue
 index.html, etagere/    la bibliothèque : page d'entrée en Three.js
@@ -41,6 +43,7 @@ npm install
 ./diorama vignettes [nom]                        # aperçus pour la bibliothèque (sans nom : tous)
 ./diorama catalogue                              # valide les fiches, écrit catalogue.json
 ./diorama moteur <nom> [x.y.z|dev] · ./diorama figer · ./diorama lecteur [nom]
+./diorama publier <nom> [--oui | --local <bibliothèque>]   # vérifie, puis envoie à la bibliothèque commune
 ```
 
 ## La bibliothèque
@@ -65,6 +68,18 @@ Les chemins `--out` sont relatifs au dossier du diorama.
 | `montgolfiere-1783` | La montgolfière de Versailles, 19 septembre 1783 |
 | `mur-berlin-1989` | La chute du mur de Berlin, 9-10 novembre 1989 |
 | `essai-trois-pages` | essai technique : un livre en trois doubles pages (village, forêt, lac) |
+
+## Publier
+
+La bibliothèque commune est un projet à part, [bibliotheque-dioramas](https://github.com/drschizzo/bibliotheque-dioramas) (GitHub Pages). `./diorama publier <nom>` vérifie le diorama (fiche, moteur figé, fichiers et imports autorisés, code sans réseau ni stockage, aperçus à jour, audit, boucle) et affiche ce qui partirait ; avec `--oui`, il ouvre une pull request sur la bibliothèque. Le livre est en ligne quand elle est acceptée.
+
+Ce qui part : `diorama.json`, `scene.js`, `briques.js` (les briques propres à ce diorama) et `apercu/`. La bibliothèque régénère le lecteur, l'ouvre dans une iframe isolée avec une politique de sécurité stricte, et sert les moteurs figés et three.
+
+Les dioramas que tu crées dans `dioramas/` ne sont pas versionnés par l'atelier (seuls les exemples le sont) : publie-les, ou versionne-les de ton côté.
+
+## Langues
+
+Chaque fiche déclare la `langue` du livre (ses textes imprimés) et peut porter des `traductions` (titre, sous-titre, résumé…) pour la bibliothèque, dont l'interface existe en français et en anglais (`?lang=en`, sélecteur FR | EN, filtre par langue des livres).
 
 ## Versions du moteur
 

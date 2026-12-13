@@ -24,6 +24,9 @@ export function validate(v, s, at = 'fiche') {
       else if (s.additionalProperties === false) err.push(`${at}.${k} : champ inconnu`);
     }
   }
+  if (typeOf(v) === 'object' && s.propertyNames) for (const k of Object.keys(v)) err.push(...validate(k, s.propertyNames, `${at} (clé « ${k} »)`).map(e => e.replace(/ : .*/, ` : clé « ${k} » invalide`)));
+  if (typeOf(v) === 'object' && s.additionalProperties && typeof s.additionalProperties === 'object')
+    for (const [k, x] of Object.entries(v)) if (!s.properties?.[k]) err.push(...validate(x, s.additionalProperties, `${at}.${k}`));
   if (Array.isArray(v) && s.items) v.forEach((x, i) => err.push(...validate(x, s.items, `${at}[${i}]`)));
   return err;
 }

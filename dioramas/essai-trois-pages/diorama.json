@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/diorama.schema.json",
   "id": "essai-trois-pages",
+  "version": "1.0.0",
   "titre": "Une journée au village",
   "sousTitre": "Livre d’essai en trois doubles pages",
   "famille": "fiction",
@@ -23,5 +24,18 @@
     "essai",
     "plusieurs pages"
   ],
-  "essai": true
+  "essai": true,
+  "traductions": {
+    "en": {
+      "titre": "A Day in the Village",
+      "sousTitre": "Test book in three spreads",
+      "date": "one day",
+      "lieu": "an imaginary village",
+      "resume": "Technical test of a book in several spreads: the village in the morning, the forest in the afternoon, the lake at nightfall. Each page builds itself, is pressed flat, then turns over behind the binding.",
+      "tags": [
+        "test",
+        "several spreads"
+      ]
+    }
+  }
 }

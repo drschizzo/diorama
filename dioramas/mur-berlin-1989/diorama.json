@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/diorama.schema.json",
   "id": "mur-berlin-1989",
+  "version": "1.0.0",
   "titre": "La chute du mur de Berlin",
   "sousTitre": "Porte de Brandebourg — nuit du 9 au 10 novembre 1989",
   "famille": "evenement",
@@ -28,5 +29,19 @@
     "Bundesregierung, « The Day the Berlin Wall fell »",
     "Stiftung Berliner Mauer",
     "Wikimedia Commons, photographies de la porte de Brandebourg (1989)"
-  ]
+  ],
+  "traductions": {
+    "en": {
+      "titre": "The Fall of the Berlin Wall",
+      "sousTitre": "Brandenburg Gate — night of 9 to 10 November 1989",
+      "date": "9–10 November 1989",
+      "lieu": "Brandenburg Gate, Berlin",
+      "resume": "The night the Wall opens: it falls slab by slab across the page, then the crowd climbs onto it, dances on its flat top and chips at it with hammers. Honking Trabants, searchlights, champagne, and the quadriga facing east.",
+      "tags": [
+        "Cold War",
+        "Berlin",
+        "20th century"
+      ]
+    }
+  }
 }

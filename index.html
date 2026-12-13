@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>La bibliothèque — dioramas en papier</title>
+<link rel="icon" href="data:,">
 <style>
 :root {
   --or: #d8b25c; --or-clair: #f0d79a; --encre: #efe4cc; --encre-2: #b9ab8e; --fond: #0b0806;
@@ -33,6 +34,14 @@ header > * { pointer-events: auto; }
   font: 13px var(--serif); letter-spacing: .04em; padding: 5px 14px; cursor: pointer; transition: all .25s; }
 .familles button:hover { color: var(--encre); border-color: rgba(216,178,92,.6); }
 .familles button.actif { background: linear-gradient(#3a2a14, #241a0e); color: var(--or-clair); border-color: var(--or); }
+
+.langues { display: flex; gap: 2px; font-size: 12px; letter-spacing: .14em; }
+.langues button { background: none; border: 0; color: var(--encre-2); font: 12px var(--serif); letter-spacing: .14em; cursor: pointer; padding: 2px 6px; opacity: .7; }
+.langues button + button { border-left: 1px solid rgba(216,178,92,.3); }
+.langues button.actif { color: var(--or-clair); opacity: 1; }
+.ligne { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+#langue-livres { background: rgba(20,14,9,.55); border: 1px solid rgba(216,178,92,.28); color: var(--encre-2); border-radius: 999px; font: 13px var(--serif); padding: 5px 12px; cursor: pointer; }
+#fiche .langue { display: inline-block; margin: -12px 0 18px; font-size: 12px; font-style: italic; color: var(--or); border: 1px solid rgba(216,178,92,.35); border-radius: 999px; padding: 2px 10px; }
 
 /* ---- rayons (navigation) */
 nav#rayons { position: fixed; left: 40px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; z-index: 3; }
@@ -102,25 +111,26 @@ footer { position: fixed; left: 40px; bottom: 22px; font-size: 12px; font-style:
 } }
 </script>
 </head>
-<body>
+<body data-page="bibliotheque">
 <canvas id="scene"></canvas>
 <header>
   <div class="marque">
-    <small>Dioramas en papier</small>
-    <h1>La bibliothèque</h1>
+    <small data-t="marque">Dioramas en papier</small>
+    <h1 data-t="titre">La bibliothèque</h1>
     <p id="compte">&nbsp;</p>
   </div>
   <div class="outils">
+    <div class="langues" data-langues aria-label="Langue / Language"></div>
     <label class="recherche"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="5"/><path d="M10.5 10.5 15 15"/></svg>
-      <input id="cherche" type="search" placeholder="Chercher un titre, un lieu, une époque…" autocomplete="off"></label>
-    <div class="familles" id="familles"></div>
+      <input id="cherche" type="search" data-t-placeholder="chercher" placeholder="Chercher un titre, un lieu, une époque…" autocomplete="off"></label>
+    <div class="ligne"><select id="langue-livres" hidden></select><div class="familles" id="familles"></div></div>
   </div>
 </header>
 <nav id="rayons"></nav>
 <div id="bulle"></div>
 <aside id="fiche" aria-live="polite"></aside>
-<footer>Survolez un dos pour le lire · cliquez pour sortir le livre · molette pour parcourir les rayons</footer>
-<div id="noir"><span>On ouvre la bibliothèque…</span></div>
+<footer data-t="pied">Survolez un dos pour le lire · cliquez pour sortir le livre · molette pour parcourir les rayons</footer>
+<div id="noir"><span data-t="chargement">On ouvre la bibliothèque…</span></div>
 <script type="module" src="./etagere/etagere.js"></script>
 </body>
 </html>

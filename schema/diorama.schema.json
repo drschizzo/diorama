@@ -26,6 +26,11 @@
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "description": "identifiant = nom du dossier, ex. apollo-11"
     },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "version du diorama (pas du moteur) : à augmenter pour publier une correction"
+    },
     "titre": {
       "type": "string",
       "minLength": 1,
@@ -69,12 +74,17 @@
       "minLength": 1
     },
     "licence": {
-      "type": "string",
-      "description": "identifiant SPDX, ex. CC-BY-SA-4.0"
+      "enum": [
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "CC0-1.0"
+      ],
+      "description": "licence du diorama (identifiant SPDX) : CC-BY-4.0, CC-BY-SA-4.0 ou CC0-1.0"
     },
     "langue": {
       "type": "string",
-      "pattern": "^[a-z]{2}$"
+      "pattern": "^[a-z]{2}$",
+      "description": "langue du livre (ISO 639-1) : celle du titre, des textes imprimés dans le diorama et des champs de la fiche"
     },
     "moteur": {
       "type": "string",
@@ -141,6 +151,50 @@
     "essai": {
       "type": "boolean",
       "description": "diorama technique, rangé à part sur l'étagère"
+    },
+    "traductions": {
+      "type": "object",
+      "description": "traductions de la fiche pour la bibliothèque, par langue (ISO 639-1) ; le livre lui-même reste dans sa langue",
+      "propertyNames": {
+        "pattern": "^[a-z]{2}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "titre",
+          "sousTitre",
+          "resume"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "titre": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "sousTitre": {
+            "type": "string",
+            "maxLength": 90
+          },
+          "resume": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 600
+          },
+          "date": {
+            "type": "string"
+          },
+          "lieu": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }

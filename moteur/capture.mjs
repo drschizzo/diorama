@@ -19,6 +19,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { buildCatalogue } from './catalogue.mjs';
+import { verifierPaquet, copierPaquet, verifierMiseAJour } from './publication.mjs';
+import { spawnSync } from 'node:child_process';
+import os from 'node:os';
 import { registre, versionDev, figer, ecrireLecteur, changerMoteur, verifierMoteur } from './versions.mjs';
 
 const mode = process.argv[2] || 'serve';
@@ -53,6 +56,47 @@ if (mode === 'moteur') {
   try { changerMoteur(root, sceneDir, v); } catch (e) { console.log('✘', e.message); process.exit(1); }
   const { erreurs, avertissements } = verifierMoteur(root, v); [...erreurs, ...avertissements].forEach(e => console.log('  !', e));
   console.log(`✔ ${path.basename(sceneDir)} : moteur ${cur} → ${v} ; revérifie-le (./diorama sheet, audit, loopcheck)`); process.exit(0);
+}
+if (mode === 'publier-verifier') {        // contrôles statiques avant publication (le lanceur enchaîne ensuite audit et loopcheck)
+  const { erreurs, avertissements, fiche } = verifierPaquet(root, sceneDir);
+  for (const e of avertissements) console.log('  !', e);
+  for (const e of erreurs) console.log('  ✘', e);
+  console.log(erreurs.length ? `✘ ${path.basename(sceneDir)} n'est pas publiable` : `✔ fiche, moteur ${fiche.moteur}, fichiers et aperçus en ordre`);
+  process.exit(erreurs.length ? 1 : 0);
+}
+if (mode === 'publier-envoyer') {
+  const { fiche } = verifierPaquet(root, sceneDir), local = arg('local');
+  const run = (cmd, args, o = {}) => { const r = spawnSync(cmd, args, { encoding: 'utf8', ...o }); if (r.status !== 0 && !o.tolere) { console.log(`✘ ${cmd} ${args.join(' ')}\n${r.stderr || r.stdout}`); process.exit(1); } return (r.stdout || '').trim(); };
+  const dejaPublie = d => { const f = path.join(d, 'dioramas', fiche.id, 'diorama.json'); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; };
+  if (local) {                           // vers une copie locale de la bibliothèque (essais, ou mainteneur)
+    const bib = path.resolve(root, local), anc = dejaPublie(bib);
+    if (!fs.existsSync(path.join(bib, 'dioramas'))) { console.log(`✘ ${bib} n'est pas une bibliothèque (pas de dossier dioramas/)`); process.exit(1); }
+    const pb = anc ? verifierMiseAJour(anc, fiche) : []; if (pb.length && !process.argv.includes('--remplacer')) { pb.forEach(e => console.log('  ✘', e)); process.exit(1); }
+    copierPaquet(sceneDir, path.join(bib, 'dioramas', fiche.id));
+    console.log(`✔ ${fiche.id} ${fiche.version} ${anc ? 'mis à jour' : 'ajouté'} dans ${path.join(bib, 'dioramas', fiche.id)}`); process.exit(0);
+  }
+  const conf = JSON.parse(fs.readFileSync(path.join(root, 'publication.json'), 'utf8')), depot = conf.depot, base = conf.branche || 'main';
+  const login = run('gh', ['api', 'user', '--jq', '.login']);
+  if (login !== fiche.auteur) { console.log(`✘ la fiche dit auteur « ${fiche.auteur} », mais tu es connecté à GitHub en tant que « ${login} » : l'auteur doit être ton identifiant GitHub`); process.exit(1); }
+  const branche = `diorama/${fiche.id}-${fiche.version}`;
+  console.log(`Paquet : ${fiche.id} ${fiche.version} (« ${fiche.titre} », moteur ${fiche.moteur}, ${fiche.langue})\nDestination : pull request sur ${depot} depuis la branche ${branche} de ${login}`);
+  if (!process.argv.includes('--oui')) { console.log('Rien n\'a été envoyé. Relance avec --oui pour publier.'); process.exit(2); }
+  const [owner, nomDepot] = depot.split('/'), fork = login !== owner, cible = fork ? `${login}/${nomDepot}` : depot;
+  if (fork) run('gh', ['repo', 'fork', depot, '--clone=false'], { tolere: true });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'publier-'));
+  run('gh', ['repo', 'clone', cible, tmp, '--', '--depth', '1', '--no-single-branch']);
+  const git = (...a) => run('git', ['-C', tmp, ...a]);
+  if (fork) { git('remote', 'add', 'amont', `https://github.com/${depot}.git`); git('fetch', '--depth', '1', 'amont', base); git('checkout', '-b', branche, `amont/${base}`); }
+  else git('checkout', '-b', branche);
+  const anc = dejaPublie(tmp), pb = anc ? verifierMiseAJour(anc, fiche) : [];
+  if (pb.length) { pb.forEach(e => console.log('  ✘', e)); process.exit(1); }
+  copierPaquet(sceneDir, path.join(tmp, 'dioramas', fiche.id));
+  git('add', '-A', `dioramas/${fiche.id}`); git('commit', '-m', `${anc ? 'Met à jour' : 'Publie'} ${fiche.id} ${fiche.version} : ${fiche.titre}`);
+  git('push', '-u', 'origin', branche);
+  const corps = `**${fiche.titre}** — ${fiche.sousTitre}\n\n${fiche.resume}\n\n- id : \`${fiche.id}\` · version ${fiche.version}${anc ? ` (publiée : ${anc.version})` : ' (nouveau)'}\n- famille : ${fiche.famille} · langue : ${fiche.langue} · moteur ${fiche.moteur} · licence ${fiche.licence}\n\nEnvoyé par \`./diorama publier\`.`;
+  const url = run('gh', ['pr', 'create', '--repo', depot, '--base', base, '--head', `${login}:${branche}`, '--title', `${anc ? 'Mise à jour' : 'Nouveau livre'} : ${fiche.titre} (${fiche.id} ${fiche.version})`, '--body', corps]);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(`✔ envoyé pour relecture : ${url}\n  Il sera en ligne une fois la pull request acceptée${conf.site ? ` : ${conf.site}` : ''}.`); process.exit(0);
 }
 if (mode !== 'serve' && !hasScene) { console.error(`Aucun scene.js dans ${sceneDir} : lance la commande depuis dioramas/<nom>/ (ou ./diorama ${mode} <nom>).`); process.exit(1); }
 const types = { '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.mp4': 'video/mp4', '.css': 'text/css', '.md': 'text/plain; charset=utf-8' };
@@ -121,10 +165,12 @@ else {
     const ratio = seam / Math.max(normal, .01);
     console.log(`raccord fin→début : ${seam.toFixed(2)}  · écart moyen entre images : ${normal.toFixed(2)}  · ratio ${ratio.toFixed(2)}`);
     console.log(ratio < 2.5 ? '✔ boucle propre' : '✘ saut visible à la boucle : chercher ce qui ne revient pas à son état initial');
+    if (ratio >= 2.5) process.exitCode = 1;
   } else if (mode === 'audit') {
     // une pièce en relief visible dès l'ouverture de la double page n'est passée par aucune apparition (life / bâtisseur)
     const r = await page.evaluate(a => window.auditAppearances(a), arg('at') ? { at: +arg('at') } : {});
     for (const it of r.items) console.log(`  ${it.page ? `page ${it.page} (t = ${it.at}) ` : ''}world.children[${it.worldChild}] ${it.name} ${it.color}  centre ${it.center.join(', ')}  haut ${it.top}  taille ${it.size.join(' × ')}`);
+    if (r.count) process.exitCode = 1;
     console.log(r.count ? `✘ ${r.count} pièce(s) visible(s) à t = ${r.at.toFixed(2)} s, avant la construction : enveloppe-les dans life() ou un bâtisseur` : '✔ aucune apparition prématurée');
   } else if (mode === 'vignettes') {
     // aperçus pour l'étagère : couverture à plat (couleur, or, relief), affiche, et infos mesurées → apercu/

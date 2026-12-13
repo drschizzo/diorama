@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/diorama.schema.json",
   "id": "apollo-11",
+  "version": "1.0.0",
   "titre": "Premier pas sur la Lune",
   "sousTitre": "Mer de la Tranquillité — 21 juillet 1969",
   "famille": "evenement",
@@ -27,5 +28,19 @@
   "sources": [
     "Apollo 11 Lunar Surface Journal (NASA)",
     "Smithsonian National Air and Space Museum"
-  ]
+  ],
+  "traductions": {
+    "en": {
+      "titre": "First Steps on the Moon",
+      "sousTitre": "Sea of Tranquility — 21 July 1969",
+      "date": "21 July 1969",
+      "lieu": "Sea of Tranquility, the Moon",
+      "resume": "The Eagle lander folds itself out of gold paper above a ground of cardboard craters. Armstrong climbs down the ladder and sets his left foot down, Aldrin follows; together they plant the flag and deploy the seismometer and the laser reflector, under an Earth that turns once per loop.",
+      "tags": [
+        "space",
+        "exploration",
+        "20th century"
+      ]
+    }
+  }
 }

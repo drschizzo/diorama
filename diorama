@@ -8,6 +8,8 @@
 #   ./diorama moteur <nom> [x.y.z|dev]  → version du moteur utilisée par un diorama (sans version : l'affiche)
 #   ./diorama figer [--note '…']        → fige moteur/engine.js sous sa VERSION dans moteur/versions/
 #   ./diorama lecteur [nom]             → régénère index.html depuis la fiche (sans nom : tous)
+#   ./diorama publier <nom> [--oui]     → vérifie puis envoie le diorama à la bibliothèque centrale (pull request)
+#   ./diorama publier <nom> --local <dossier>  → le copie dans une bibliothèque locale
 #   ./diorama stills|sheet|loopcheck|audit|zcheck|camcheck|eval|video <nom> [options]   (voir moteur/capture.mjs)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -22,6 +24,13 @@ case "$cmd" in
     auteur=$(git -C "$here" config user.name 2>/dev/null || echo auteur)
     cd "$here/dioramas/$1" && exec node "$here/moteur/capture.mjs" preparer --auteur "$auteur" ;;
   figer) cd "$here"; exec node "$here/moteur/capture.mjs" figer "$@" ;;
+  publier)
+    [ -n "$1" ] && [ -d "$here/dioramas/$1" ] || { echo "usage : ./diorama publier <nom> [--oui | --local <bibliothèque>]"; exit 1; }
+    cd "$here/dioramas/$1"; shift
+    node "$here/moteur/capture.mjs" publier-verifier || exit 1
+    echo "· audit…"; node "$here/moteur/capture.mjs" audit 2>&1 | grep -v 'status of 404' | tail -1 | grep -q '✔' || { echo "✘ audit : ./diorama audit pour le détail"; exit 1; }
+    echo "· loopcheck…"; node "$here/moteur/capture.mjs" loopcheck 2>&1 | grep -v 'status of 404' | tail -1 | grep -q '✔' || { echo "✘ boucle : ./diorama loopcheck pour le détail"; exit 1; }
+    exec node "$here/moteur/capture.mjs" publier-envoyer "$@" ;;
   lecteur)
     if [ -z "$1" ]; then for d in "$here"/dioramas/*/; do [ -f "$d/diorama.json" ] && (cd "$d" && node "$here/moteur/capture.mjs" lecteur); done; exit 0; fi ;;
   catalogue) cd "$here"; exec node "$here/moteur/capture.mjs" catalogue ;;

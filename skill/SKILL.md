@@ -72,11 +72,9 @@ Le film doit ressembler à un stop-motion artisanal hors de prix, **jamais à un
 
 Le moteur est écrit et **versionné**. Pour chaque sujet on écrit **uniquement `scene.js`** (et la fiche). La scène importe le moteur par son nom nu, `import { ... } from 'diorama'` ; c'est le champ `moteur` de la fiche qui choisit la version (l'importmap de `index.html`, généré par `./diorama lecteur`, pointe vers `moteur/versions/<version>/engine.js`). Les versions figées ne changent plus jamais : un diorama terminé rend donc toujours la même chose, quoi qu'on fasse ensuite au moteur.
 
-S'il manque une brique générique (un nouveau type de patron, de pantin, d'animal, de mécanisme), ajoute-la au moteur sous la forme d'une fonction réutilisable et exportée, elle profitera aux dioramas suivants :
-1. `./diorama moteur <nom> dev` : le diorama utilise `moteur/engine.js`, la version de développement ;
-2. ajoute la brique dans `moteur/engine.js` et augmente `VERSION` (ajout de brique ou d'option → version mineure, ex. 1.0.0 → 1.1.0 ; changement d'un rendu existant → version majeure, ex. 2.0.0) ;
-3. quand le diorama est fini : `./diorama figer --note 'ce qui a été ajouté'` (copie dans `moteur/versions/<VERSION>/`, refuse d'écraser une version existante), puis `./diorama moteur <nom> <VERSION>`.
-Les autres dioramas restent sur leur version : pas besoin de les revérifier. Ne modifie jamais un fichier de `moteur/versions/` (`./diorama catalogue` contrôle leurs empreintes). Pour passer un ancien diorama sur une version plus récente : `./diorama moteur <nom> <version>`, puis revérifie-le (sheet, audit, loopcheck).
+S'il manque une brique générique (un nouveau type de patron, de pantin, d'animal, de mécanisme), écris-la dans **`briques.js`**, à côté de `scene.js`, sous la forme de fonctions exportées (elles importent ce qu'il leur faut depuis `'diorama'` et `'three'`) ; `scene.js` l'importe par `import { ... } from './briques.js'`. Le diorama reste sur une version figée du moteur, et `briques.js` est publié avec lui. Une brique utile à tous remonte ensuite dans le moteur par une pull request sur l'atelier.
+
+Seul le mainteneur de l'atelier fait évoluer le moteur lui-même : `./diorama moteur <nom> dev` (le diorama utilise alors `moteur/engine.js`), ajoute la brique et augmente `VERSION` (ajout → version mineure, changement d'un rendu existant → majeure), puis `./diorama figer --note '…'` et `./diorama moteur <nom> <VERSION>`. Un diorama en `dev` ne peut pas être publié. Les autres dioramas restent sur leur version : pas besoin de les revérifier. Ne modifie jamais un fichier de `moteur/versions/` (`./diorama catalogue` contrôle leurs empreintes). Pour passer un ancien diorama sur une version plus récente : `./diorama moteur <nom> <version>`, puis revérifie-le (sheet, audit, loopcheck).
 
 ## Déroulé
 
@@ -88,6 +86,8 @@ Si l'utilisateur propose son propre sujet, range-le dans une famille et vérifie
 - **Événement** trop vaste (« la Seconde Guerre mondiale ») : propose un instant précis (« Omaha Beach, 6 h 30 »). Pour les événements tragiques, garde un ton de reconstitution de musée : aucune violence graphique, la tension passe par la mise en scène.
 - **Lieu** trop étendu (« Paris ») : propose un point de vue (« les quais de Seine sous Notre-Dame ») et un cycle qui l'anime.
 - **Fiction** : réduis l'histoire à une seule scène lisible sans paroles. Pour une œuvre protégée, voir « Fiction et droits » plus haut. Une scène originale peut naître d'un simple thème (« une ville de marchands de lanternes sur le dos d'une tortue ») : invente alors un monde cohérent et donne-lui un titre.
+
+**Langue du livre** : par défaut, celle dans laquelle l'utilisateur te parle (sauf s'il en demande une autre). Tous les textes imprimés dans le diorama (titre, page de titre, légendes, page de fin, enseignes) sont dans cette langue, et `fiche.langue` la déclare. La bibliothèque montre la langue de chaque livre et permet de filtrer par langue.
 
 ### 2. Se documenter et écrire le synopsis
 
@@ -121,9 +121,10 @@ Chaque diorama a une fiche (format : `<projet>/schema/diorama.schema.json`). C'e
 - `id` = nom du dossier ; `titre` (60 caractères au plus, frappé sur la couverture et le dos) ; `sousTitre` (lieu et date, ou accroche) ;
 - `famille` : `evenement`, `lieu` ou `fiction` (c'est le rayon de la bibliothèque) ; `date` (lisible) et `annee` (entier, négatif avant notre ère, `null` pour une fiction hors du temps : sert au tri) ; `lieu` ;
 - `resume` : deux ou trois phrases sur ce que montre le livre, au présent ;
-- `auteur`, `licence` (SPDX, par défaut `CC-BY-SA-4.0`), `langue` ; `moteur` (version figée `x.y.z`, ou `dev` : se change avec `./diorama moteur <nom> <version>`, qui régénère aussi le lecteur) ;
+- `version` du diorama (1.0.0, augmentée à chaque correction publiée) ; `auteur` (l'identifiant GitHub de l'auteur), `licence` (`CC-BY-4.0`, `CC-BY-SA-4.0` ou `CC0-1.0`), `langue` (code ISO 639-1 : celle du livre, de ses textes imprimés et de la fiche) ; `moteur` (version figée `x.y.z`, ou `dev` : se change avec `./diorama moteur <nom> <version>`, qui régénère aussi le lecteur) ;
 - `livre` : `toile` et `or` (couleurs `#rrggbb`) ;
 - `affiche.t` : l'instant **à l'écran** (secondes, temps du lecteur, ralenti compris) le plus parlant, quand le décor est construit et l'action en cours, pour l'image d'aperçu ;
+- `traductions` (facultatif) : `{ "en": { titre, sousTitre, resume, date, lieu, tags } }` pour présenter le livre dans la bibliothèque en d'autres langues (elle existe en français et en anglais) ; le livre lui-même reste dans sa langue ;
 - `tags`, `sources` (les références consultées) ; `essai: true` pour un diorama technique (rangé au rayon « Atelier »).
 
 ### 4. Construire la scène
@@ -176,7 +177,18 @@ Pour cadrer précisément un plan : `./diorama stills <nom> --times 6 --cam x,y,
 - Lance le lecteur : `./diorama serve <nom>` (ou `./diorama serve` pour la bibliothèque de tous les dioramas), ou une config `.claude/launch.json` avec `preview_start` dans l'app. Vérifie la lecture, la caméra libre et la console.
 - Range le livre dans la bibliothèque : `./diorama vignettes <nom>` (écrit `apercu/` : la couverture à plat et l'affiche à `affiche.t`) puis `./diorama catalogue` (valide toutes les fiches). Regarde `apercu/affiche.jpg` : si l'image n'est pas parlante, change `affiche.t` et relance.
 - Si l'utilisateur le veut : `./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4` (prévoir quelques minutes ; en 4K, beaucoup plus).
-- Résume : le sujet, ce que montre la boucle, les micro-événements à repérer en caméra libre, les commandes, et ce qui reste imparfait.
+- Résume : le sujet, ce que montre la boucle, les micro-événements à repérer en caméra libre, les commandes, et ce qui reste imparfait. Propose la publication (étape 7) sans la lancer.
+
+### 7. Publier (seulement si l'utilisateur le demande)
+
+Publier envoie le diorama à la bibliothèque commune (`publication.json` : le dépôt GitHub et le site), où tout le monde pourra le voir : c'est une action publique, **ne la lance jamais sans l'accord explicite de l'utilisateur pour ce diorama-là**.
+1. Prépare la fiche : `auteur` = l'identifiant GitHub de l'utilisateur (`gh api user --jq .login`), `version` (1.0.0 la première fois, augmentée à chaque correction), `licence` (CC-BY-4.0, CC-BY-SA-4.0 ou CC0-1.0 : demande-lui), `langue`, et propose une traduction de la fiche en anglais (ou en français si le livre est dans une autre langue) dans `traductions`.
+2. `./diorama vignettes <nom>` si la scène a changé depuis les derniers aperçus.
+3. `./diorama publier <nom>` : vérifie tout (fiche, moteur figé, fichiers, imports, code sans réseau ni stockage, aperçus à jour, audit, boucle) puis affiche ce qui partirait, **sans rien envoyer**. Corrige ce qui est signalé.
+4. Montre ce résumé à l'utilisateur et demande-lui de confirmer. Après son « oui » : `./diorama publier <nom> --oui`. La commande ouvre une pull request sur la bibliothèque (depuis une copie du dépôt sur son compte GitHub) ; donne-lui le lien. Le livre sera en ligne quand un mainteneur l'aura acceptée.
+5. Pour une correction : augmente `version`, relance les étapes 2 à 4.
+
+Ce qui part : `diorama.json`, `scene.js`, `briques.js`, `apercu/`. Rien d'autre (le lecteur est régénéré par la bibliothèque). Le code d'un diorama publié ne peut rien charger d'extérieur, ni utiliser le réseau ou le stockage du navigateur : tout doit être procédural.
 
 ## Règles de boucle
 

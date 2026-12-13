@@ -9,14 +9,10 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { L, t, tr, traduit, textes, nomLangue, traduirePage } from './langues.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const FAMILLES = [
-  { id: 'evenement', nom: 'Événements', sous: 'l’histoire en miniature', vide: 'Aucun événement pour l’instant' },
-  { id: 'lieu', nom: 'Lieux', sous: 'monuments et paysages', vide: 'Les premiers lieux arrivent bientôt' },
-  { id: 'fiction', nom: 'Fictions', sous: 'contes, mythes et inventions', vide: 'Aucune fiction pour l’instant' },
-  { id: 'atelier', nom: 'Atelier', sous: 'essais techniques', vide: '' },
-];
+const FAMILLES = ['evenement', 'lieu', 'fiction', 'atelier'].map(id => ({ id, ...t.familles[id] }));
 const rayonDe = b => b.essai ? 'atelier' : b.famille;
 
 // ---------------------------------------------------------------- outils
@@ -331,7 +327,7 @@ async function build(cat) {
       bk.userData.home = bk.position.clone(); bk.userData.rayon = k; books.push(bk); x += t + .012;
     }
     if (G.livres.length) { const be = bookend(1); be.position.set(x + .05, y0 + .07, zc); scene.add(be); x += .3; }
-    else { const card = emptyCard(G.vide || 'Rayon vide'); card.position.set(-IW / 2 + 1.1, y0 + .07 + .2, ZB + .2); card.rotation.set(-.12, .1, 0); scene.add(card); x = -IW / 2 + 1.9; }
+    else { const card = emptyCard(G.vide || t.rayonVide); card.position.set(-IW / 2 + 1.1, y0 + .07 + .2, ZB + .2); card.rotation.set(-.12, .1, 0); scene.add(card); x = -IW / 2 + 1.9; }
     // décor dans la place qui reste, à droite
     const deco = [['globe', .7, globe], ['pile', .95, pile], ['candle', .4, candle], ['hourglass', .4, hourglass]];
     let r = IW / 2 - .3;
@@ -345,9 +341,9 @@ async function build(cat) {
 
 // ---------------------------------------------------------------- caméra, survol, choix
 const ui = { bulle: document.getElementById('bulle'), fiche: document.getElementById('fiche'), noir: document.getElementById('noir'), cherche: document.getElementById('cherche'),
-  familles: document.getElementById('familles'), rayons: document.getElementById('rayons'), compte: document.getElementById('compte') };
+  familles: document.getElementById('familles'), langueLivres: document.getElementById('langue-livres'), rayons: document.getElementById('rayons'), compte: document.getElementById('compte') };
 const view = { y: 0, ty: 0, mx: 0, my: 0, smx: 0, smy: 0, min: 0, max: 0 };
-let hovered = null, chosen = null, opening = null, filtre = { famille: 'tous', q: '' };
+let hovered = null, chosen = null, opening = null, filtre = { famille: 'tous', q: '', langue: 'toutes' };
 let CAMZ = 8.6;
 function fitCamera() {     // tout le meuble en largeur (avec une marge pour la navigation), un rayon et demi en hauteur
   const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), wide = innerWidth > 900;
@@ -367,25 +363,28 @@ function pick(e) {
 const matches = b => {
   const d = b.userData.b, q = filtre.q.trim().toLowerCase();
   const fam = filtre.famille === 'tous' || rayonDe(d) === filtre.famille;
-  const txt = !q || [d.titre, d.sousTitre, d.lieu, d.date, d.resume, d.auteur, String(d.annee ?? ''), ...(d.tags || [])].join(' ').toLowerCase().includes(q);
-  return fam && txt;
+  const txt = !q || [...textes(d), d.auteur, String(d.annee ?? ''), nomLangue(d.langue)].join(' ').toLowerCase().includes(q);
+  const lg = filtre.langue === 'toutes' || d.langue === filtre.langue;
+  return fam && txt && lg;
 };
 const fmtDuree = s => s == null ? '—' : s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`;
-const FAMNOM = { evenement: 'Événement', lieu: 'Lieu', fiction: 'Fiction' };
+const FAMNOM = Object.fromEntries(FAMILLES.map(f => [f.id, f.un]));
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function showFiche(bk) {
   const d = bk.userData.b, f = ui.fiche;
-  f.innerHTML = `<div class="famille">${esc(FAMNOM[d.famille] || '')}${d.essai ? ' · atelier' : ''}${d.date ? ' · ' + esc(d.date) : ''}</div>
-    <h2>${esc(d.titre)}</h2><p class="sous">${esc(d.sousTitre)}</p>
-    ${d.images?.affiche ? `<figure><img src="${esc(d.images.affiche)}" alt="Le diorama « ${esc(d.titre)} »"></figure>` : ''}
-    <p class="resume">${esc(d.resume)}</p>
-    <dl>${d.lieu ? `<dt>Lieu</dt><dd>${esc(d.lieu)}</dd>` : ''}<dt>Durée</dt><dd>${fmtDuree(d.duree)}</dd>
-      <dt>Livre</dt><dd>${d.pages > 1 ? d.pages + ' doubles pages' : 'une double page'}</dd><dt>Auteur</dt><dd>${esc(d.auteur)}</dd>
-      <dt>Licence</dt><dd>${esc(d.licence)}</dd><dt>Moteur</dt><dd>version ${esc(d.moteur)}</dd></dl>
-    ${d.tags?.length ? `<div class="tags">${d.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
-    ${d.sources?.length ? `<details><summary>Sources (${d.sources.length})</summary><ul>${d.sources.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
-    <div class="actions"><button id="ouvrir">Ouvrir le livre</button><button id="ranger">Remettre en place</button></div>
-    <div class="touches">Entrée : ouvrir · Échap : remettre en place</div>`;
+  const lg = d.langue === L ? '' : `<span class="langue" lang="${esc(d.langue)}">${esc((traduit(d) ? t.texteTraduit : t.texteOriginal)(nomLangue(d.langue)))}</span>`;
+  const tx = traduit(d) ? L : d.langue, tags = tr(d, 'tags');
+  f.innerHTML = `<div class="famille">${esc(FAMNOM[rayonDe(d)] || '')}${tr(d, 'date') ? ' · ' + esc(tr(d, 'date')) : ''}</div>
+    <div lang="${tx}"><h2>${esc(tr(d, 'titre'))}</h2><p class="sous">${esc(tr(d, 'sousTitre'))}</p></div>${lg}
+    ${d.images?.affiche ? `<figure><img src="${esc(d.images.affiche)}" alt="${esc(t.alt(tr(d, 'titre')))}"></figure>` : ''}
+    <p class="resume" lang="${tx}">${esc(tr(d, 'resume'))}</p>
+    <dl>${tr(d, 'lieu') ? `<dt>${t.lieu}</dt><dd>${esc(tr(d, 'lieu'))}</dd>` : ''}<dt>${t.duree}</dt><dd>${fmtDuree(d.duree)}</dd>
+      <dt>${t.livre}</dt><dd>${t.pages(d.pages)}</dd><dt>${t.langue}</dt><dd>${esc(nomLangue(d.langue))}</dd><dt>${t.auteur}</dt><dd>${esc(d.auteur)}</dd>
+      <dt>${t.licence}</dt><dd>${esc(d.licence)}</dd><dt>${t.moteur}</dt><dd>${t.version(esc(d.moteur))}</dd></dl>
+    ${tags?.length ? `<div class="tags">${tags.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
+    ${d.sources?.length ? `<details><summary>${t.sources(d.sources.length)}</summary><ul>${d.sources.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
+    <div class="actions"><button id="ouvrir">${t.ouvrir}</button><button id="ranger">${t.ranger}</button></div>
+    <div class="touches">${t.touches}</div>`;
   f.classList.add('visible'); f.scrollTop = 0;
   f.querySelector('#ouvrir').onclick = () => openBook(bk); f.querySelector('#ranger').onclick = () => choose(null);
 }
@@ -412,12 +411,16 @@ function presentPos() {
 // ---------------------------------------------------------------- interface
 function buildUI(cat) {
   const n = cat.livres.length;
-  ui.compte.textContent = `${n} livre${n > 1 ? 's' : ''} animé${n > 1 ? 's' : ''} · ${rayons.length} rayons`;
-  const chips = [['tous', 'Tous']].concat(FAMILLES.filter(f => rayons.some(r => r.id === f.id)).map(f => [f.id, f.nom]));
+  ui.compte.textContent = t.compte(n, rayons.length);
+  const presentes = [...new Set(cat.livres.map(b => b.langue))].sort();
+  ui.langueLivres.innerHTML = `<option value="toutes">${t.toutesLangues}</option>` + presentes.map(l => `<option value="${l}">${esc(nomLangue(l))}</option>`).join('');
+  ui.langueLivres.hidden = presentes.length < 2;
+  ui.langueLivres.onchange = () => { filtre.langue = ui.langueLivres.value; const first = books.find(matches); if (first) view.ty = rayons[first.userData.rayon].y; };
+  const chips = [['tous', t.tous]].concat(FAMILLES.filter(f => rayons.some(r => r.id === f.id)).map(f => [f.id, f.nom]));
   ui.familles.innerHTML = chips.map(([id, nom]) => `<button data-f="${id}" class="${id === 'tous' ? 'actif' : ''}">${nom}</button>`).join('');
   ui.familles.onclick = e => { const id = e.target.dataset?.f; if (!id) return; filtre.famille = id; [...ui.familles.children].forEach(b => b.classList.toggle('actif', b.dataset.f === id));
     const r = rayons.find(r => r.id === id); if (r) view.ty = r.y; };
-  ui.rayons.innerHTML = rayons.map((r, i) => `<button data-i="${i}">${r.nom}<span>${r.livres.length ? r.livres.length + ' livre' + (r.livres.length > 1 ? 's' : '') : 'vide'}</span></button>`).join('');
+  ui.rayons.innerHTML = rayons.map((r, i) => `<button data-i="${i}">${r.nom}<span>${t.livres(r.livres.length)}</span></button>`).join('');
   ui.rayons.onclick = e => { const b = e.target.closest('button'); if (b) view.ty = rayons[+b.dataset.i].y; };
   ui.cherche.oninput = () => { filtre.q = ui.cherche.value; const first = books.find(matches); if (first && filtre.q) view.ty = rayons[first.userData.rayon].y; };
 }
@@ -425,7 +428,7 @@ addEventListener('pointermove', e => {
   view.mx = e.clientX / innerWidth - .5; view.my = e.clientY / innerHeight - .5;
   if (chosen || opening) return;
   const bk = e.target === cvs ? pick(e) : null; hovered = bk && matches(bk) ? bk : null; cvs.classList.toggle('main', !!hovered);
-  if (hovered) { const d = hovered.userData.b; ui.bulle.innerHTML = `<b>${esc(d.titre)}</b><i>${esc(d.sousTitre)}</i><small>${esc(FAMNOM[d.famille] || '')}${d.annee != null ? ' · ' + d.annee : ''}${d.pages > 1 ? ' · ' + d.pages + ' pages' : ''}</small>`;
+  if (hovered) { const d = hovered.userData.b; ui.bulle.innerHTML = `<b>${esc(tr(d, 'titre'))}</b><i>${esc(tr(d, 'sousTitre'))}</i><small>${esc(FAMNOM[rayonDe(d)] || '')}${d.annee != null ? ' · ' + d.annee : ''}${d.pages > 1 ? ' · ' + t.pages(d.pages) : ''}${d.langue !== L ? ' · ' + d.langue.toUpperCase() : ''}</small>`;
     ui.bulle.style.left = Math.min(innerWidth - 340, e.clientX + 18) + 'px'; ui.bulle.style.top = (e.clientY + 18) + 'px'; ui.bulle.classList.add('visible'); }
   else ui.bulle.classList.remove('visible');
 });
@@ -483,10 +486,11 @@ function frame(now) {
 }
 
 // ---------------------------------------------------------------- démarrage
+traduirePage();
 (async () => {
   let cat;
   try { cat = await (await fetch('catalogue.json', { cache: 'no-store' })).json(); }
-  catch { ui.noir.querySelector('span').textContent = 'Catalogue introuvable : lancez ./diorama catalogue ou ./diorama serve'; return; }
+  catch { ui.noir.querySelector('span').textContent = t.introuvable; return; }
   if (cat.erreurs?.length) console.warn('Fiches invalides (ignorées) :\n' + cat.erreurs.join('\n'));
   const { S } = await build(cat);
   view.max = rayons[0].y; view.min = rayons[S - 1].y; view.y = view.ty = view.max;
