@@ -16,7 +16,7 @@ Référence : un court métrage en stop-motion de papier découpé, filmé en ma
    - les pantins se lèvent.
    Rien n'apparaît par fondu ou par grossissement magique : tout tombe, se plie, se déroule ou se redresse.
 3. **La scène** (≈ 15–27 s) : l'action d'un événement, le cycle d'un lieu (marée, heure, saison), le processus d'un sujet scientifique ou le récit d'une fiction, en temps saccadé à 12 i/s, avec ses micro-événements.
-4. **La page se tourne** (≈ 27–36 s) : la fermeture n'est **pas** la symétrie de l'ouverture. La page du sol se relève contre le ciel, en portant le décor : chaque pièce se couche vers l'avant et s'aplatit au moment exact où la page la touche, d'abord près de la reliure, puis vers le bord. La lumière du jour baisse. Au verso apparaît la **page de fin** (épilogue, « le saviez-vous ? » ou fin du conte : texte justifié, gravure et sa légende, « FIN »), lu sous le projecteur. Puis la couverture revient d'un seul geste, ramasse la page de titre et toutes les pages, et le livre se referme, cadré comme à t = 0. Automatique si tout passe par `life` et vit dans `world`.
+4. **La page se tourne** (≈ 27–44 s) : la fermeture n'est **pas** la symétrie de l'ouverture. La page du sol se relève contre le ciel, en portant le décor : chaque pièce se couche vers l'avant et s'aplatit au moment exact où la page la touche, d'abord près de la reliure, puis vers le bord. La lumière du jour baisse. Au verso apparaît la **page de fin** (épilogue, « le saviez-vous ? » ou fin du conte : texte justifié, gravure et sa légende, « FIN »), lu sous le projecteur : on lit d'abord le texte, page debout et de face (≈ 7 s de scène), puis on coupe sur la gravure à plat (≈ 3 s). Puis la couverture revient d'un seul geste, ramasse la page de titre et toutes les pages, et le livre se referme, cadré comme à t = 0. Automatique si tout passe par `life` et vit dans `world`.
 
 ## Précision et matière (ce qui sépare le stop-motion de la démo 3D)
 
@@ -95,9 +95,9 @@ Pense en **monteur de cinéma**, pas en drone. Le film est un **découpage en pl
 - **Durée** : 2 à 8 s à l'écran. Le plan commence avant le geste qu'il montre et finit après (un pantin entre dans le champ, fait son geste, on coupe).
 - **Amplitude** : sur un plan, la caméra se déplace de 10 à 30 % de sa distance au sujet, et la cible bouge à peine. Au-delà de 12°/s de rotation, l'image « virevolte ».
 - **Grammaire** : alterne les grosseurs (plan d'ensemble → plan moyen → gros plan au ras du papier) et les axes (contrechamp, profil). Un travelling qui accompagne un véhicule ou un pantin utilise `ease: x => x` et la même vitesse que lui.
-- Livre fermé : plongée assez haute pour lire le titre (y ≈ 10). Couverture : recul (elle se dresse à 9 de haut). Page de titre puis double page : un seul mouvement de recul. Construction : un ou deux plans moyens, lents, sur ce qui se monte.
+- Le livre (fermé, ouverture, introduction, double page qui se dresse ; page de fin, gravure, fermeture) : `bookShots()` le cadre pour toi, ne le réécris pas. Construction : un ou deux plans moyens, lents, sur ce qui se monte.
 - Pendant la scène, au moins deux plans **au ras du papier** (0,1 à 0,6 au-dessus du sol), un travelling latéral qui accompagne l'action et un contrechamp.
-- Page qui se tourne : un plan de profil (x ≈ 10) pour voir le décor se coucher, puis un plan frontal sur la page de fin (texte lisible), puis un recul continu pendant que la couverture revient, jusqu'au livre fermé cadré comme à t = 0.
+- Page qui se tourne : un plan de profil (x ≈ 10) pour voir le décor se coucher, qui finit à `TL.read[0]` ; `livre.ending` prend la suite (texte de face, gravure, recul jusqu'au livre fermé cadré comme à t = 0).
 - La cible de chaque plan est le sujet : le bokeh fait la mise au point dessus.
 - `./diorama camcheck <nom>` juge chaque plan (vitesse, changements de sens, durée) ; vérifie aussi un `stills` au début, au milieu et à la fin de chaque plan : le sujet doit y être.
 

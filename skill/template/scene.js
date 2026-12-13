@@ -1,8 +1,9 @@
 // EXEMPLE — Premier vol motorisé, Kill Devil Hills (Caroline du Nord), 17 décembre 1903, 10 h 35.
 //
-// SYNOPSIS DE BOUCLE (36 s de scène, 57,6 s à l’écran avec TL.slow = 1,6)
-//  0.0 –  1.0  un livre toilé, fermé, sous un projecteur : titre et date frappés à l'or
-//  1.0 –  3.8  la couverture bascule en arrière ; la page de titre (carte gravée des Outer Banks) tourne
+// SYNOPSIS DE BOUCLE (44 s de scène, 70,4 s à l’écran avec TL.slow = 1,6)
+//  0.0 –  0.8  un livre toilé, fermé, sous un projecteur : titre et date frappés à l'or
+//  0.8 –  3.1  la couverture bascule en arrière ; la page de titre (carte gravée des Outer Banks) tourne
+//  3.1 –  4.4  on lit l'introduction : la scène qu'on va voir, en deux phrases
 //  3.9 –  5.9  la double page se dresse à 90° : le ciel imprimé se lève, la plage est collée sur la page du sol
 //  5.6 – 14.5  construction : dunes en courbes de niveau, la mer se déroule, les lointains se dressent, soleil et
 //              nuages sortent de la page sur leurs languettes, le camp se plie, les oyats se lèvent, le rail se déroule,
@@ -11,8 +12,9 @@
 //              ~37 m), Daniels presse la poire du photographe, le chien court après l'avion, atterrissage dans le sable,
 //              les sauveteurs applaudissent et accourent
 // 27.0 – 30.0  la page du sol se relève contre le ciel : chaque pièce se couche et s'aplatit quand la page la touche
-// 30.0 – 32.4  épilogue : le texte (le Flyer retourné par une rafale le soir même) et une gravure du Flyer en vol
-// 32.4 – 35.0  la couverture revient d'un seul geste en ramassant les pages → livre fermé, raccord avec t = 0
+// 29.6 – 37.0  épilogue : on lit le texte (le Flyer retourné par une rafale le soir même), page debout, de face
+// 37.0 – 40.0  coupe sur sa gravure, à plat en dessous : le Flyer en vol et sa légende
+// 40.4 – 43.0  la couverture revient d'un seul geste en ramassant les pages → livre fermé, raccord avec t = 0
 //
 // MICRO-ÉVÉNEMENTS : fumée du poêle, manche à air qui claque, mouettes en origami qui tournent au-dessus de la mer,
 // copeaux d'écume qui glissent, le chien, l'éclair du magnésium… (Daniels n'avait jamais utilisé d'appareil photo.)
@@ -20,11 +22,11 @@ import {
   THREE, V3, TL, timeline, LOOK, seed, R, pick, clamp, lerp, prog, smooth, easeInOut, easeOut, spring, step12, cyc, osc, life, track,
   scene, world, G, paperMat, shade, jitter, flatPiece, cardPiece, shapeOf, rect, circle, symBlob, blob, uvScale,
   group, onUpdate, dropIn, blockers, popupBook, groundPiece, contourHill, groundAt, foldHouse, grassTuft, scatter,
-  ribbon, skyTheatre, paperSmoke, bake, patches, footprints, rod, curvedCard, tornPiece, litter, ripples, paperFlag, origamiBird, paperBoat, puppet, actor, posePuppet, run,
+  ribbon, skyTheatre, paperSmoke, bake, patches, footprints, rod, curvedCard, tornPiece, litter, ripples, paperFlag, origamiBird, paperBoat, puppet, actor, posePuppet, run, bookShots,
 } from 'diorama';   // le moteur, dans la version fixée par la fiche (champ « moteur »)
 import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 
-timeline({ D: 36 });       // chronologie par défaut du livre (voir TL dans engine.js) ; jouée TL.slow = 1,6 fois plus lentement → 57,6 s
+timeline({});              // chronologie par défaut du livre (voir TL dans engine.js) : 44 s, jouée TL.slow = 1,6 fois plus lentement → 70,4 s
 seed(19031217);
 
 // ---------------------------------------------------------------- le livre
@@ -77,6 +79,8 @@ function emblemFlyer(c, cx, cy, r, col) {          // biplan vu de face dans un 
 }
 popupBook({
   title: meta.titre, subtitle: meta.sousTitre,
+  // la page lue juste avant que la double page ne se dresse : ce qu'on va voir, en une ou deux phrases (140 signes au plus)
+  intro: 'Sur les dunes de Kill Devil Hills, un matin glacé, les frères Wright lancent leur Flyer sur un rail de bois.',
   cloth: meta.livre.toile, gold: meta.livre.or, ground: '#d8c08d', emblem: emblemFlyer, frontispiece: engraveMap,
   epilogue: {
     title: 'Épilogue',
@@ -381,15 +385,16 @@ for (let i = 0; i < 3; i++) {
 Object.assign(LOOK, { key: '#fff0d8', keyDir: [-6.5, 6.0, 5.0], hemi: '#d3dde8', rim: '#c0d4ff', bg: '#15120f', keyI: 4.8, hemiI: .5, rimI: 1.0, glow: .35 });
 
 // ---------------------------------------------------------------- caméra (boucle fermée : la dernière clé rejoint la première)
+const livre = bookShots();
 run({
   title: meta.titre, subtitle: meta.sousTitre,
   // découpage en plans (temps de la scène ; joué TL.slow fois plus lentement). Un plan = un seul mouvement lent.
   // Plans enchaînés : `from` reprend le `to` précédent ; sinon c'est une coupe franche. Contrôle : node capture.mjs camcheck
+  // le livre (fermé, ouverture, introduction, double page qui se dresse ; page de fin, gravure, fermeture) est cadré
+  // par bookShots() ; les plans de la scène vont de livre.opening.at(-1).t[1] (6,4) à TL.read[0] (29,6)
   shots: [
-    { t: [0, 1.0], from: [[0.6, 10.6, 9.4], [0, 0, -.2]], to: [[0.6, 10.5, 9.5], [0, 0, -.25]], ease: x => x },       // livre fermé : le titre doré
-    { t: [1.0, 3.2], from: [[0.6, 10.5, 9.5], [0, 0, -.25]], to: [[0.9, 8.8, 12.2], [0, .9, -.9]] },                // recul : la couverture se dresse
-    { t: [3.2, 6.4], from: [[0.9, 8.8, 12.2], [0, .9, -.9]], to: [[0.4, 4.8, 12.0], [0, 2.3, -1.7]] },              // la page de titre, puis la double page
-    { t: [6.4, 9.6], from: [[0.4, 4.8, 12.0], [0, 2.3, -1.7]], to: [[-0.3, 3.3, 7.8], [-.2, .7, -1.4]] },           // lente avancée : dunes, mer, soleil, nuages
+    ...livre.opening,
+    { t: [6.4, 9.6], from: livre.opening.at(-1).to, to: [[-0.3, 3.3, 7.8], [-.2, .7, -1.4]] },                    // lente avancée : dunes, mer, soleil, nuages
     // coupe : le camp et le rail s'assemblent
     { t: [9.6, 14.4], from: [[-1.0, 1.5, 3.6], [-2.8, .22, -.3]], to: [[-1.6, .75, 2.7], [-3.0, .18, .4]] },
     // coupe : au ras du sable, le Flyer, les hélices se lancent (presque fixe)
@@ -403,9 +408,8 @@ run({
     // coupe : plan d'ensemble qui s'élève, on accourt
     { t: [25.4, 27.4], from: [[2.8, 1.1, 3.6], [.6, .25, .1]], to: [[2.9, 1.3, 3.95], [.5, .25, .1]] },
     // coupe : de profil, la page se relève et presse le décor
-    { t: [27.4, 29.8], from: [[10.2, 3.2, .6], [-.4, 1.3, -2.6]], to: [[10.6, 3.4, .1], [-.4, 1.5, -2.8]] },
-    // coupe : l'épilogue, puis un recul continu pendant que la couverture revient
-    { t: [29.8, 31.8], from: [[0.3, 4.4, 9.6], [0, 4.0, -4.4]], to: [[0.2, 4.6, 8.4], [0, 4.4, -4.6]] },
-    { t: [31.8, 36], from: [[0.2, 4.6, 8.4], [0, 4.4, -4.6]], to: [[0.6, 10.6, 9.4], [0, 0, -.2]] },
+    { t: [27.4, 29.6], from: [[10.2, 3.2, .6], [-.4, 1.3, -2.6]], to: [[10.6, 3.4, .1], [-.4, 1.5, -2.8]] },
+    // la page de fin, sa gravure, la couverture qui revient
+    ...livre.ending,
   ],
 });

@@ -18,7 +18,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Version du moteur. Une version figée (moteur/versions/<x.y.z>/) ne change plus jamais ; pour engine.js, c'est la
 // prochaine version à figer : augmente-la (ajout de brique → mineure, changement de rendu → majeure) avant ./diorama figer.
-export const VERSION = '1.1.1';
+export const VERSION = '1.2.0';
 
 export { THREE };
 export const params = new URLSearchParams(location.search);
@@ -74,16 +74,20 @@ export const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 // ================================================================ chronologie de la boucle
 // À régler dans scene.js avec timeline({...}) AVANT de construire quoi que ce soit.
 export const TL = {
-  D: 36,
-  cover: [1.0, 2.4],       // la couverture bascule en arrière
-  flyleaf: [2.8, 3.8],     // la page de titre tourne
+  D: 44,
+  cover: [0.8, 2.0],       // la couverture bascule en arrière
+  flyleaf: [2.3, 3.1],     // la page de titre tourne : la page d'introduction (popupBook({ intro })) se lit jusqu'à l'ouverture
   spread: [3.9, 5.9],      // la double page s'ouvre à 90° : la page du ciel se dresse, le monde sort du pli
   build: [5.6, 14.5],      // le monde se construit (chaque pièce se pose, se plie, se dresse)
-  press: [27.0, 30.0],     // la page du sol se relève contre le ciel en pressant le décor : l'épilogue apparaît
-  close: [32.4, 35.0],     // la couverture revient d'un geste en ramassant toutes les pages : livre fermé
+  press: [27.0, 30.0],     // la page du sol se relève contre le ciel en pressant le décor : la page de fin apparaît
+  read: [29.6, 37.0],      // on lit le texte de la page de fin, debout
+  plate: [37.0, 40.0],     // on regarde sa gravure, à plat en dessous
+  close: [40.4, 43.0],     // la couverture revient d'un geste en ramassant toutes les pages : livre fermé
   slow: 1.6,               // tempo : le film dure D × slow secondes réelles (toutes les dates de la scène sont étirées d'autant).
                            // 1,6 par défaut : un premier jet écrit « à 36 s » paraît toujours trop pressé. Ne descends pas sous 1,4.
 };
+// fin du livre, d'après la fin du dernier pressage pe : 7,4 s de lecture, 3 s de gravure, puis la couverture revient
+const LECTURE = 7.4, GRAVURE = 3;
 export function timeline(o) {
   Object.assign(TL, o);
   if (o.pages) {                  // livre en plusieurs doubles pages : TL.pages = [{ open, build, press, turn }], dates en temps de scène
@@ -98,10 +102,18 @@ export function timeline(o) {
       out.push(pg);
     });
     TL.pages = out; TL.spread = out[0].open; TL.build = out[0].build; TL.press = out[0].press;
-    const pe = out[n - 1].press[1];
-    if (!o.close) TL.close = [pe + 2.4, pe + 5];
-    if (!o.D) TL.D = TL.close[1] + 1;
   }
+  const pe = pagesTL().at(-1).press[1];
+  if (!o.close) {
+    // une boucle écrite pour l'ancienne fin courte (timeline({ D: 36 })) la garde : la couverture revient 3,6 s avant D
+    if (o.D && o.D < pe + LECTURE + GRAVURE + 4) TL.close = [o.D - 3.6, o.D - 1];
+    else TL.close = [pe + LECTURE + GRAVURE + .4, pe + LECTURE + GRAVURE + 3];
+  }
+  if (!o.D && (o.pages || o.press || o.close)) TL.D = TL.close[1] + 1;
+  // lecture puis gravure, entre la fin du pressage et le retour de la couverture (sauf si elles sont données)
+  const fin = TL.close[0] - .4, g = clamp((fin - pe) * GRAVURE / (LECTURE + GRAVURE), 0, GRAVURE);
+  if (!o.read) TL.read = [pe - .4, fin - g];
+  if (!o.plate) TL.plate = [fin - g, fin];
 }
 // fenêtres de chaque double page ; un livre d'une seule page reprend spread / build / press
 export const pagesTL = () => TL.pages || [{ open: TL.spread, build: TL.build, press: TL.press }];
@@ -547,7 +559,7 @@ export const BOOK = {
   W: 12.4, L: 9, Zg: -4.6,
   Tu: .168, Tl: .163, leaf: .012, fly: .004, board: .05, over: .12,
   paper: '#efe6d3', cloth: '#2b3a4e', gold: '#d6b05a', ink: '#2a211b', ground: '#d6bf8e',
-  title: '', subtitle: '', epilogue: null, built: false,
+  title: '', subtitle: '', intro: '', epilogue: null, built: false,
 };
 const HALF_PI = Math.PI / 2;
 // angles des couches (rad) : 0 = couchée vers +z (livre fermé), π/2 = debout, π = couchée derrière la reliure
@@ -752,10 +764,24 @@ function titlePrint() {
   c.font = font(w * .02, { italic: true }); wrapLines(c, B.subtitle, w * .6).slice(0, 2).forEach((l, i) => c.fillText(l, w / 2, h * .86 + i * w * .026));
   return printMat(P);
 }
+// page lue juste avant que la double page ne se dresse : la scène qu'on va voir, en une ou deux phrases (B.intro) ;
+// sans intro, le faux-titre classique (le titre seul)
 function halfTitlePrint() {
   const B = BOOK, P = sheetCanvas(B.W, B.L, B.paper), { c, w, h } = P;
-  c.fillStyle = B.ink; c.textAlign = 'center'; c.font = font(w * .022, { italic: true }); c.fillText(B.title, w / 2, h * .42);
-  rule(c, w / 2, h * .46, w * .16, B.ink);
+  c.fillStyle = B.ink; c.textAlign = 'center';
+  if (!B.intro) {
+    c.font = font(w * .022, { italic: true }); c.fillText(B.title, w / 2, h * .42);
+    rule(c, w / 2, h * .46, w * .16, B.ink);
+    return printMat(P);
+  }
+  c.font = font(w * .015); spaced(c, B.title.toUpperCase(), w / 2, h * .2, w * .015, .3);
+  rule(c, w / 2, h * .25, w * .14, B.ink);
+  let px = w * .032, lines;                                 // gros caractères : la page est lue de loin, en 3 s
+  for (;;) { c.font = font(px, { italic: true }); lines = wrapLines(c, String(B.intro).replace(/\s+/g, ' ').trim(), w * .64); if (lines.length <= 4 || px < w * .022) break; px *= .93; }
+  lines = lines.slice(0, 5);
+  const lh = px * 1.45, y0 = h * .52 - (lines.length - 1) * lh / 2;
+  lines.forEach((l, i) => c.fillText(l, w / 2, y0 + i * lh));
+  rule(c, w / 2, y0 + (lines.length - 1) * lh + px * 1.5, w * .08, B.ink, { orn: false });
   return printMat(P);
 }
 function epilogueTextPrint(num = 8) {
@@ -833,11 +859,12 @@ function bookLayer(d0, d1, { top, bottom, side, sideX = side, wide = 0, len = BO
   const m = new THREE.Mesh(g, [sideX, sideX, top, bottom, side, side]); m.castShadow = m.receiveShadow = true; pivot.add(m);
   return pivot;
 }
-// popupBook({ title, subtitle, cloth, gold, paper, ground, ink, w, l, gutter,
+// popupBook({ title, subtitle, intro, cloth, gold, paper, ground, ink, w, l, gutter,
 //             emblem(c, cx, cy, r, col), frontispiece(c, x, y, w, h, ink),
 //             fin (ou epilogue): { title, text, caption, illustration(c, x, y, w, h, ink) } })
 // À appeler en tête de scene.js, avant toute pièce : fixe la taille des pages (le monde doit tenir dans
-// x ∈ [-W/2, W/2], z ∈ [gutter, gutter + L]) et imprime toutes les pages.
+// x ∈ [-W/2, W/2], z ∈ [gutter, gutter + L]) et imprime toutes les pages. intro : une ou deux phrases qui décrivent
+// la scène, imprimées sur la page lue juste avant l'ouverture (sans intro : le titre seul).
 export function popupBook(o = {}) {
   const B = Object.assign(BOOK, { W: o.w ?? BOOK.W, L: o.l ?? BOOK.L, Zg: o.gutter ?? BOOK.Zg }, o);
   if (o.fin) B.epilogue = o.fin;      // « fin » : la page de fin, quel que soit le sujet (alias d'epilogue)
@@ -1836,6 +1863,49 @@ export function shotCamera(shots) {
     return { p: s.from[0].map((v, k) => lerp(v, s.to[0][k], u)), q: s.from[1].map((v, k) => lerp(v, s.to[1][k], u)) };
   };
 }
+// ---- plans du livre, cadrés d'après la taille des pages et la chronologie (à appeler après timeline et popupBook).
+// bookShots() → { opening, ending, closed } : opening va de t = 0 à la double page dressée (livre fermé, la couverture
+// s'ouvre, la page de titre tourne, on lit l'introduction, la double page se dresse) ; ending va de TL.read[0] à TL.D
+// (le texte de la page de fin, debout et de face ; coupe sur sa gravure, à plat ; recul pendant que le livre se ferme,
+// jusqu'au cadre de t = 0). Entre les deux, les plans de la scène : le premier peut reprendre opening.at(-1).to.
+//   run({ shots: [...livre.opening, ...mes plans (de livre.opening.at(-1).t[1] à TL.read[0]), ...livre.ending] })
+export function bookShots() {
+  const B = BOOK, { W, L, Zg } = B, sc = Math.max(W / 12.4, L / 9), tv = Math.tan(FOV * Math.PI / 360);
+  const asp = Math.max(LARGEUR_MIN, camera.aspect || LARGEUR_MIN);
+  const fit = (a, b) => Math.max(b / tv, a / (tv * asp));                  // distance où un rectangle (demi-largeur a, demi-hauteur b) remplit l'image
+  const pose = (q, elev, d, az = 0) => { const e = elev * Math.PI / 180, z = az * Math.PI / 180;
+    return [[q[0] + d * Math.cos(e) * Math.sin(z), q[1] + d * Math.sin(e), q[2] + d * Math.cos(e) * Math.cos(z)], q]; };
+  const r3 = P => P.map(v => v.map(x => +x.toFixed(3)));
+  const zc = Zg + L / 2, PT = pagesTL(), sp = PT[0].open;
+  // livre fermé (t = 0 et fin de boucle) : de trois quarts haut, le titre doré
+  const kC = Math.max(1, fit(W / 2 + B.over, L * .36) * 1.3 / (14.2 * sc));          // le livre fermé entre en entier, même de près
+  const closed = r3([[.6 * sc * kC, 10.6 * sc * kC, zc + 9.5 * sc * kC], [0, 0, zc - .1 * sc]]);
+  // lecture à plat de la page de droite (page de titre puis introduction) : vue plongeante, la page remplit l'image
+  const eRead = 56, dRead = fit(W * .5, L * .5 * Math.sin(eRead * Math.PI / 180) + .6) * 1.06, qRead = [0, 0, zc];
+  const read0 = r3(pose(qRead, eRead, dRead, 2)), read1 = r3(pose(qRead, eRead, dRead * .9, 1.5));
+  // la double page se dresse : de face, un peu au-dessus
+  const qSp = [0, .256 * L, Zg + .322 * L];
+  const spread0 = r3([[.3 * sc, qSp[1] + 2.9 * sc, qSp[2] + 15.2 * sc], qSp]), spread1 = r3([[.4 * sc, qSp[1] + 2.5 * sc, qSp[2] + 13.7 * sc], qSp]);
+  const tSp = sp[0] + .5, tIntro = Math.min(TL.flyleaf[1] + .1, tSp - 1.6);   // la lecture dure au moins 1,6 s de scène
+  const opening = [
+    { t: [0, TL.cover[0]], from: closed, to: closed, ease: x => x },                         // livre fermé
+    { t: [TL.cover[0], tIntro], from: closed, to: read0 },                                    // la couverture s'ouvre, la page de titre tourne
+    { t: [tIntro, tSp], from: read0, to: read1, ease: x => x },                               // on lit l'introduction
+    { t: [tSp, sp[1] + .5], from: spread0, to: spread1 },                                     // coupe : la double page se dresse
+  ];
+  // page de fin, debout, de face : cadrée sur le bloc de texte (du titre au folio)
+  const yT = L * .535, dText = fit(W * .36, L * .45), qT = [0, yT, Zg];
+  const text0 = r3([[.15 * sc, yT + dText * .1, Zg + dText * 1.04], qT]), text1 = r3([[.1 * sc, yT + dText * .09, Zg + dText * .97], [0, yT - .05 * sc, Zg]]);
+  // sa gravure, à plat en dessous : vue plongeante, la gravure et sa légende remplissent l'image
+  const ePl = 58, qPl = [0, 0, Zg + L * .47], dPl = fit(W * .42, L * .44 * Math.sin(ePl * Math.PI / 180) + .4);
+  const plate0 = r3(pose(qPl, ePl, dPl * 1.04, -1.5)), plate1 = r3(pose(qPl, ePl, dPl * .96, -1));
+  const ending = [
+    { t: [TL.read[0], TL.read[1]], from: text0, to: text1, ease: x => x },                    // on lit la page de fin
+    { t: [TL.plate[0], TL.plate[1]], from: plate0, to: plate1, ease: x => x },                // coupe : la gravure
+    { t: [TL.plate[1], TL.D], from: plate1, to: closed },                                     // recul : la couverture revient
+  ];
+  return { opening, ending, closed };
+}
 // ---- profil léger, une fois la scène construite : aussi pour les matériaux et images créés par scene.js.
 // Le papier garde son reflet satiné ; le vernis et la transparence physique (une passe de rendu en moins) disparaissent ; toute image
 // de plus de 1024 px est réduite. Les objets restent les mêmes (une scène peut continuer à les animer).
@@ -2137,7 +2207,7 @@ export function run(cfg) {
     if (free.on) { flyStep(dt); controls.update(); camera.position.y = Math.max(.03, camera.position.y); }
     if (playing) t = mod(t + dt, D);
     renderAt(t);
-    $('sc').value = t; $('tc').textContent = tactile ? `${t.toFixed(0)} / ${Math.round(D)} s` : `${t.toFixed(1)} / ${D} s ↻`;
+    $('sc').value = t; $('tc').textContent = tactile ? `${t.toFixed(0)} / ${Math.round(D)} s` : `${t.toFixed(1)} / ${D.toFixed(1)} s ↻`;
     frames++; if (now - fpsT > 1000) { $('fps').textContent = frames + ' fps'; frames = 0; fpsT = now; }
     requestAnimationFrame(loop);
   };
