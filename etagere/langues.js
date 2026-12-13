@@ -3,6 +3,7 @@
 // Les textes d'un livre (titre, sous-titre, résumé…) sont pris dans fiche.traductions[langue] s'ils existent,
 // sinon dans la langue du livre (fiche.langue). Le dos et la couverture restent dans la langue du livre.
 export const LANGUES = ['fr', 'en'];
+const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
 const T = {
   fr: {
@@ -15,7 +16,8 @@ const T = {
       fiction: { nom: 'Fictions', un: 'Fiction', sous: 'contes, mythes et inventions', vide: 'Aucune fiction pour l’instant' },
       atelier: { nom: 'Épreuves', un: 'Épreuve', sous: 'tirages d’essai', vide: '' },
     },
-    livres: n => n ? `${n} livre${n > 1 ? 's' : ''}` : 'vide', rayonVide: 'Rayon vide',
+    livres: n => n ? `${n} livre${n > 1 ? 's' : ''}` : 'vide', rayonVide: 'Rayon vide', nRayons: k => `${k} rayons`,
+    siecle: (n, av) => `${n}${n === 1 ? 'er' : 'e'} siècle${av ? ' av. J.-C.' : ''}`, siecles: (a, b, av) => `${a}${a === 1 ? 'er' : 'e'} – ${b}e siècle${av ? ' av. J.-C.' : ''}`, romains: true, de: (a, b) => `${a} – ${b}`,
     pied: 'Survolez un dos pour le lire · cliquez pour sortir le livre · molette pour parcourir les rayons',
     chargement: 'On ouvre la bibliothèque…', introuvable: 'Catalogue introuvable',
     chargeLivres: (n, k) => `On sort les livres des rayons… ${k} / ${n}`, preparation: 'On allume les lampes…',
@@ -25,7 +27,7 @@ const T = {
     sources: n => `Sources (${n})`, ouvrir: 'Ouvrir le livre', ranger: 'Remettre en place',
     touches: 'Entrée : ouvrir · Échap : remettre en place', alt: t => `Le diorama « ${t} »`,
     texteTraduit: l => `livre en ${l} · fiche traduite`, texteOriginal: l => `livre en ${l}`, essai: 'épreuve',
-    retour: '← La bibliothèque', creer: 'Créer un diorama →', lireIntrouvable: 'Ce diorama n’existe pas dans la bibliothèque.',
+    retour: '← La bibliothèque', creer: 'Créer un diorama →', coulisses: 'L’envers du décor →', voirCoulisses: 'Voir ses pièces dans l’atelier →', lireIntrouvable: 'Ce diorama n’existe pas dans la bibliothèque.',
   },
   en: {
     titrePage: 'The library — paper dioramas', marque: 'Paper dioramas', titre: 'The library',
@@ -37,7 +39,8 @@ const T = {
       fiction: { nom: 'Fiction', un: 'Fiction', sous: 'tales, myths and inventions', vide: 'No fiction yet' },
       atelier: { nom: 'Proofs', un: 'Proof', sous: 'trial prints', vide: '' },
     },
-    livres: n => n ? `${n} book${n > 1 ? 's' : ''}` : 'empty', rayonVide: 'Empty shelf',
+    livres: n => n ? `${n} book${n > 1 ? 's' : ''}` : 'empty', rayonVide: 'Empty shelf', nRayons: k => `${k} shelves`,
+    siecle: (n, av) => `${ord(n)} century${av ? ' BC' : ''}`, siecles: (a, b, av) => `${ord(a)} – ${ord(b)} century${av ? ' BC' : ''}`, romains: false, de: (a, b) => `${a} – ${b}`,
     pied: 'Hover a spine to read it · click to take the book out · scroll to browse the shelves',
     chargement: 'Opening the library…', introuvable: 'Catalogue not found',
     chargeLivres: (n, k) => `Taking the books off the shelves… ${k} / ${n}`, preparation: 'Lighting the lamps…',
@@ -47,7 +50,7 @@ const T = {
     sources: n => `Sources (${n})`, ouvrir: 'Open the book', ranger: 'Put it back',
     touches: 'Enter: open · Esc: put back', alt: t => `The diorama “${t}”`,
     texteTraduit: l => `book in ${l} · translated card`, texteOriginal: l => `book in ${l}`, essai: 'proof',
-    retour: '← The library', creer: 'Make a diorama →', lireIntrouvable: 'This diorama is not in the library.',
+    retour: '← The library', creer: 'Make a diorama →', coulisses: 'Behind the scenes →', voirCoulisses: 'See its pieces in the workshop →', lireIntrouvable: 'This diorama is not in the library.',
   },
 };
 

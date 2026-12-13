@@ -185,6 +185,34 @@ else {
     save(await grab(tA, 'image/jpeg', .88), path.join(out, 'affiche.jpg'));
     fs.writeFileSync(path.join(out, 'infos.json'), JSON.stringify({ duree: +D.toFixed(2), pages, affiche: tA, genere: new Date().toISOString().slice(0, 10) }, null, 1) + '\n');
     console.log(`✔ ${meta.id} → apercu/ (couverture, affiche à ${tA} s, ${pages} page(s), ${D.toFixed(1)} s)`);
+  } else if (mode === 'coulisses') {
+    // l'envers du décor : chaque pièce balisée dans la scène (obj.userData.coulisses = { nom, note, t }) est posée à
+    // l'instant t (par défaut : juste avant le pressage de sa page), détachée du monde, recentrée et exportée en .glb
+    // → coulisses/. Les fibres du papier ne sont pas exportées (la page de l'atelier les recrée) : fichiers légers.
+    const meta = JSON.parse(fs.readFileSync(path.join(sceneDir, 'diorama.json'), 'utf8')), out = path.join(sceneDir, 'coulisses');
+    const pieces = await page.evaluate(exporterCoulisses);
+    if (!pieces.length) { console.log(`✘ ${meta.id} : aucune pièce balisée (obj.userData.coulisses = { nom, note } dans scene.js)`); process.exit(1); }
+    fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+    const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+    const fiche = { id: meta.id, titre: meta.titre, genere: new Date().toISOString().slice(0, 10), pieces: [] };
+    // compression : sommets identiques soudés, attributs quantifiés et compressés (meshopt) ; l'atelier décode avec MeshoptDecoder
+    const { NodeIO } = await import('@gltf-transform/core'), { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
+    const { dedup, weld, meshopt, prune } = await import('@gltf-transform/functions'), { MeshoptEncoder } = await import('meshoptimizer');
+    await MeshoptEncoder.ready;
+    const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+    let avant = 0, apres = 0;
+    for (const [i, p] of pieces.entries()) {
+      const fichier = `${String(i + 1).padStart(2, '0')}-${slug(p.nom)}.glb`, brut = Buffer.from(p.glb, 'base64');
+      const doc = await io.readBinary(new Uint8Array(brut));
+      await doc.transform(dedup(), weld(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }), prune());
+      const fin = await io.writeBinary(doc);
+      fs.writeFileSync(path.join(out, fichier), fin); avant += brut.length; apres += fin.length;
+      fiche.pieces.push({ fichier, nom: p.nom, note: p.note || '', t: p.t, page: p.page, taille: p.taille });
+      console.log(`  ${fichier}  ${p.taille.join(' × ')}  ${(brut.length / 1024).toFixed(0)} → ${(fin.length / 1024).toFixed(0)} ko`);
+    }
+    console.log(`  compression : ${(avant / 1048576).toFixed(1)} → ${(apres / 1048576).toFixed(1)} Mo`);
+    fs.writeFileSync(path.join(out, 'pieces.json'), JSON.stringify(fiche, null, 1) + '\n');
+    console.log(`✔ ${meta.id} → coulisses/ (${pieces.length} pièce(s))`);
   } else if (mode === 'eval') {
     console.log(JSON.stringify(await page.evaluate(js => { const { world, scene } = window.__dbg || {}; return eval(js); }, arg('js', '0')), null, 1));
   } else if (mode === 'zcheck') {
@@ -243,4 +271,49 @@ else {
   }
   await browser.close();
   server.close();
+}
+
+// exécutée dans la page du diorama (Chrome headless) : voir le mode « coulisses »
+async function exporterCoulisses() {
+  const E = await import('diorama'), THREE = E.THREE;
+  const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
+  const pages = window.__dbg.pages, PT = E.pagesTL(), SLOW = window.SLOW || 1, glow = new Set(E.glowMats || []);
+  const found = []; pages.forEach((W, k) => W.traverse(o => { if (o.userData.coulisses) found.push({ o, k }); }));
+  const same = (tx, ref) => tx && ref && tx.image === ref.image;
+  const conv = m => {
+    const n = m.clone(), paper = same(m.map, E.TEX.albedo) || same(m.normalMap, E.TEX.normal);
+    if (same(m.map, E.TEX.albedo)) n.map = null;
+    if (same(m.normalMap, E.TEX.normal)) n.normalMap = null;
+    n.envMap = null; n.onBeforeCompile = () => {};
+    n.userData = { papier: paper ? 1 : 0, lueur: glow.has(m) ? 1 : 0 };
+    if (glow.has(m)) n.emissiveIntensity = 1;
+    return n;
+  };
+  const copy = o => {
+    if (!o.visible) return null;
+    let c;
+    if (o.isInstancedMesh) { c = new THREE.InstancedMesh(o.geometry.clone(), Array.isArray(o.material) ? o.material.map(conv) : conv(o.material), o.count); c.instanceMatrix.copy(o.instanceMatrix); if (o.instanceColor) c.instanceColor = o.instanceColor.clone(); }
+    else if (o.isMesh) c = new THREE.Mesh(o.geometry.clone(), Array.isArray(o.material) ? o.material.map(conv) : conv(o.material));
+    else if (o.isLight || o.isPoints || o.isLine || o.isSprite) return null;
+    else c = new THREE.Group();
+    c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale);
+    for (const ch of o.children) { const cc = copy(ch); if (cc) c.add(cc); }
+    return c;
+  };
+  const res = [];
+  for (const { o, k } of found) {
+    const info = o.userData.coulisses, t = info.t ?? PT[k].press[0] - .1;
+    window.renderAt(t * SLOW); window.__dbg.scene.updateMatrixWorld(true);
+    const inner = copy(o); if (!inner) { console.log(`! ${info.nom} : invisible à t = ${t}`); continue; }
+    inner.position.set(0, 0, 0); inner.quaternion.identity(); inner.scale.set(1, 1, 1);
+    new THREE.Matrix4().copy(pages[k].matrixWorld).invert().multiply(o.matrixWorld).decompose(inner.position, inner.quaternion, inner.scale);
+    const root = new THREE.Group(); root.add(inner); root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root), ctr = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    inner.position.sub(new THREE.Vector3(ctr.x, box.min.y, ctr.z));
+    root.name = info.nom;
+    const buf = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true, maxTextureSize: 1024 });
+    let bin = ''; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    res.push({ nom: info.nom, note: info.note, t: +t.toFixed(2), page: k + 1, taille: size.toArray().map(v => +v.toFixed(3)), glb: btoa(bin) });
+  }
+  return res;
 }

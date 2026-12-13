@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>L'envers du décor — dioramas en papier</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --or: #d8b25c; --or-clair: #f0d79a; --encre: #efe4cc; --encre-2: #b9ab8e; --fond: #0b0806;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--fond); color: var(--encre); font-family: var(--serif); overflow: hidden; }
+canvas#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+canvas#scene.main { cursor: pointer; }
+canvas#scene.tourne { cursor: grab; }
+
+header { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;
+  padding: 28px 40px 60px; pointer-events: none; background: linear-gradient(rgba(8,6,4,.86), rgba(8,6,4,.5) 55%, transparent); z-index: 3; transition: opacity .5s; }
+header > * { pointer-events: auto; }
+.marque small { display: block; font-size: 11px; letter-spacing: .38em; text-transform: uppercase; color: var(--or); opacity: .85; }
+.marque h1 { margin: 6px 0 4px; font-weight: 400; font-style: italic; font-size: 38px; letter-spacing: .01em; color: var(--encre); text-shadow: 0 2px 14px #000; }
+.marque p { margin: 0; font-size: 14px; color: var(--encre-2); font-style: italic; }
+.marque a, .retour { display: inline-block; margin-top: 10px; font-size: 14px; font-style: italic; color: var(--or); text-decoration: none; letter-spacing: .02em;
+  border-bottom: 1px solid rgba(216,178,92,.35); transition: color .25s, border-color .25s; }
+.marque a:hover { color: var(--or-clair); border-color: var(--or); }
+.langues { display: flex; gap: 2px; font-size: 12px; letter-spacing: .14em; }
+.langues button { background: none; border: 0; color: var(--encre-2); font: 12px var(--serif); letter-spacing: .14em; cursor: pointer; padding: 2px 6px; opacity: .7; }
+.langues button + button { border-left: 1px solid rgba(216,178,92,.3); }
+.langues button.actif { color: var(--or-clair); opacity: 1; }
+
+/* ---- les plateaux (un par livre) */
+nav#plateaux { position: fixed; left: 40px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; z-index: 3; transition: opacity .5s;
+  max-height: 52vh; overflow-y: auto; padding: 14px 10px 14px 16px; margin-left: -16px; border-radius: 3px;
+  background: linear-gradient(90deg, rgba(10,7,5,.88), rgba(10,7,5,.72)); box-shadow: 0 10px 40px rgba(0,0,0,.45); scrollbar-width: thin; scrollbar-color: #4a3a22 transparent; }
+nav#plateaux button { background: none; border: 0; text-align: left; color: var(--encre-2); font: 13.5px var(--serif); padding: 5px 0 5px 18px; cursor: pointer;
+  position: relative; letter-spacing: .02em; transition: color .3s; width: 240px; display: block; }
+nav#plateaux button span { display: block; font-size: 11px; font-style: italic; opacity: .6; }
+nav#plateaux button:focus { outline: none; }
+nav#plateaux button:focus-visible { outline: 1px solid rgba(216,178,92,.5); outline-offset: 2px; }
+nav#plateaux .tete { font-size: 15px; color: var(--encre); padding-left: 0; }
+nav#plateaux .tete::after { content: '›'; position: absolute; right: 10px; top: 5px; color: var(--or); transition: transform .3s; }
+nav#plateaux .fam.ouverte .tete::after, nav#plateaux.filtre .tete::after { transform: rotate(90deg); }
+nav#plateaux .liste { display: none; border-left: 1px solid rgba(216,178,92,.2); margin: 2px 0 8px 2px; }
+nav#plateaux .fam.ouverte .liste, nav#plateaux.filtre .liste { display: block; }
+nav#plateaux .liste button::before { content: ''; position: absolute; left: 0; top: 50%; width: 6px; height: 1px; background: currentColor; transition: width .3s; }
+nav#plateaux .liste button.actif { color: var(--or-clair); }
+nav#plateaux .liste button.actif::before { width: 12px; background: var(--or); }
+nav#plateaux #cherche { width: 240px; margin: 0 0 12px; background: transparent; border: 0; border-bottom: 1px solid rgba(216,178,92,.4); color: var(--encre);
+  font: italic 14px var(--serif); padding: 5px 2px; outline: none; }
+nav#plateaux #cherche::placeholder { color: rgba(239,228,204,.4); }
+nav#plateaux #cherche:focus { border-color: var(--or); }
+body.inspecte header, body.inspecte nav#plateaux, body.inspecte footer { opacity: 0; pointer-events: none; }
+
+#bulle { position: fixed; pointer-events: none; z-index: 4; padding: 10px 14px 11px; max-width: 320px; background: rgba(14,10,7,.88);
+  border: 1px solid rgba(216,178,92,.35); border-radius: 3px; box-shadow: 0 10px 30px rgba(0,0,0,.5); opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
+#bulle.visible { opacity: 1; transform: none; }
+#bulle b { display: block; font-weight: 400; font-size: 17px; color: var(--encre); }
+#bulle small { display: block; margin-top: 6px; font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--or); }
+
+/* ---- la pièce qu'on examine */
+aside#fiche { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 38vw); z-index: 5; padding: 110px 44px 40px 40px; overflow-y: auto;
+  background: linear-gradient(90deg, rgba(10,7,5,0), rgba(10,7,5,.88) 18%, rgba(10,7,5,.95)); opacity: 0; transform: translateX(30px);
+  pointer-events: none; transition: opacity .5s, transform .5s; }
+aside#fiche.visible { opacity: 1; transform: none; pointer-events: auto; }
+#fiche .livre { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--or); }
+#fiche h2 { font-weight: 400; font-size: 34px; line-height: 1.1; margin: 10px 0 14px; color: var(--encre); }
+#fiche .note { font-size: 16.5px; line-height: 1.6; color: #e2d6bd; margin: 0 0 22px; font-style: italic; }
+#fiche dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 18px; margin: 0 0 24px; font-size: 14px;
+  border-top: 1px solid rgba(216,178,92,.2); border-bottom: 1px solid rgba(216,178,92,.2); padding: 14px 0; }
+#fiche dt { color: var(--or); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; padding-top: 3px; }
+#fiche dd { margin: 0; color: var(--encre); }
+#fiche .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#fiche .actions a, #fiche .actions button { font: 15px var(--serif); letter-spacing: .06em; cursor: pointer; border-radius: 2px; padding: 12px 20px; transition: all .25s; text-decoration: none; }
+#voir { background: linear-gradient(#e2c06c, #b8913f); color: #20160b; border: 1px solid #f0d79a; box-shadow: 0 6px 22px rgba(216,178,92,.25); }
+#voir:hover { filter: brightness(1.08); }
+#reposer { background: transparent; color: var(--encre-2); border: 1px solid rgba(239,228,204,.25); }
+#reposer:hover { color: var(--encre); border-color: rgba(239,228,204,.5); }
+#fiche .touches { margin-top: 14px; font-size: 11.5px; color: rgba(185,171,142,.6); font-style: italic; }
+#fiche .suite { display: flex; justify-content: space-between; margin-top: 30px; }
+#fiche .suite button { background: none; border: 0; color: var(--encre-2); font: italic 14px var(--serif); cursor: pointer; padding: 4px 0; }
+#fiche .suite button:hover { color: var(--or-clair); }
+
+footer { position: fixed; left: 40px; bottom: 22px; font-size: 12px; font-style: italic; color: rgba(185,171,142,.55); z-index: 3; pointer-events: none; transition: opacity .5s; }
+#vide { position: fixed; inset: 0; display: none; place-content: center; text-align: center; color: var(--encre-2); font-style: italic; z-index: 2; }
+#vide code { font-style: normal; color: var(--or); }
+@media (max-width: 900px) {
+  header { padding: 18px 20px 40px; } nav#plateaux { display: none; }
+  aside#fiche { width: 100vw; padding: 52vh 22px 30px; background: linear-gradient(rgba(10,7,5,0), rgba(10,7,5,.95) 52vh); }
+  .marque h1 { font-size: 30px; }
+}
+</style>
+<link rel="stylesheet" href="./etagere/chargement.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body data-page="coulisses">
+<canvas id="scene"></canvas>
+<header>
+  <div class="marque">
+    <small data-c="marque">Dioramas en papier</small>
+    <h1 data-c="titre">L'envers du décor</h1>
+    <p id="compte">&nbsp;</p>
+    <a href="index.html" data-c="retour">← La bibliothèque</a>
+  </div>
+  <div class="langues" data-langues aria-label="Langue / Language"></div>
+</header>
+<nav id="plateaux"></nav>
+<div id="bulle"></div>
+<aside id="fiche" aria-live="polite"></aside>
+<div id="vide"></div>
+<footer data-c="pied">Survolez une pièce pour la nommer · cliquez pour l'examiner · molette ou flèches pour longer l'établi</footer>
+<div id="noir" class="chargement" role="status">
+  <div class="feuilleter" aria-hidden="true"><i class="g"></i><i class="d"></i><i class="f"></i><i class="f f2"></i><i class="f f3"></i></div>
+  <p class="msg" data-c="chargement">On allume l'atelier…</p>
+  <p class="titre"></p>
+  <div class="filet indetermine"><b></b></div>
+</div>
+<script type="module" src="./etagere/coulisses.js"></script>
+</body>
+</html>

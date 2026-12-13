@@ -10,6 +10,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { L, t, tr, traduit, textes, nomLangue, traduirePage } from './langues.js';
+import { banc, mesure, Lampes, Flux, liberer } from './socle.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const FAMILLES = ['evenement', 'lieu', 'fiction', 'atelier'].map(id => ({ id, ...t.familles[id] }));
@@ -161,10 +162,15 @@ function fallbackCover(b) {
 const BOOK = { H: 1.26, D: .91, bd: .032 };
 // les trois images de couverture d'un livre, chargées en parallèle de tous les autres
 const coverMaps = b => Promise.all([b.images?.couverture ? loadTex(b.images.couverture) : null, b.images?.or ? loadTex(b.images.or, false) : null, b.images?.relief ? loadTex(b.images.relief, false) : null]);
-function makeBook(b, [cMap, cOr, cRel] = []) {
+// toile des plats : une par couleur, partagée (sur le rayon on n'en voit que la tranche)
+const toiles = new Map();
+const toile = color => { if (!toiles.has(color)) { const P = clothCanvas(color, 128, 128, hash(color)), map = tex(P.cv, { repeat: [3, 3] });
+  toiles.set(color, new THREE.MeshPhysicalMaterial({ map, roughness: .88, sheen: .55, sheenRoughness: .6, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), .45) })); }
+  return toiles.get(color).clone(); };          // clone : le matériau s'assombrit seul quand le livre est hors filtre ; la texture reste partagée
+function makeBook(b, SW = 128) {
   const t = .27 + .06 * Math.max(0, (b.pages || 1) - 1), { H, D, bd } = BOOK, r = t / 2, bulge = .38;
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body); g.userData = { b, t, body };
-  const cloth = clothMat(b.livre.toile, hash(b.id));
+  const cloth = toile(b.livre.toile);
   const meshes = [];
   const add = (m, parent = body) => { m.castShadow = m.receiveShadow = true; m.userData.book = g; parent.add(m); meshes.push(m); return m; };
   // plat arrière, bloc de pages
@@ -174,15 +180,17 @@ function makeBook(b, [cMap, cOr, cRel] = []) {
   const hinge = new THREE.Group(); hinge.position.set(t / 2 - bd / 2, 0, D / 2); body.add(hinge); g.userData.hinge = hinge;
   add(new THREE.Mesh(new THREE.BoxGeometry(bd, H, D), cloth), hinge).position.set(0, 0, -D / 2);
   // couverture imprimée par le moteur, sur la face extérieure du plat avant
-  const coverMat = new THREE.MeshPhysicalMaterial({ map: cMap || fallbackCover(b), roughnessMap: cOr, metalnessMap: cOr, roughness: cOr ? 1 : .85, metalness: cOr ? 1 : 0,
-    bumpMap: cRel, bumpScale: 1.5, sheen: .5, sheenRoughness: .6, sheenColor: new THREE.Color(b.livre.toile).lerp(new THREE.Color(0xffffff), .45) });
+  // sur le rayon, le plat est caché par ses voisins : la couverture imprimée ne se charge que quand on approche le livre (voir habiller())
+  const coverMat = new THREE.MeshPhysicalMaterial({ color: b.livre.toile, roughness: .85, metalness: 0, bumpScale: 1.5,
+    sheen: .5, sheenRoughness: .6, sheenColor: new THREE.Color(b.livre.toile).lerp(new THREE.Color(0xffffff), .45) });
+  g.userData.coverMat = coverMat;
   const pg = new THREE.PlaneGeometry(D, H), uv = pg.attributes.uv, pos = pg.attributes.position;
   for (let i = 0; i < pos.count; i++) { const px = pos.getX(i), py = pos.getY(i); uv.setXY(i, (py + H / 2) / H, (D / 2 - px) / D); }
   const cover = add(new THREE.Mesh(pg, coverMat), hinge); cover.rotation.y = Math.PI / 2; cover.position.set(bd / 2 + .0008, 0, -D / 2);
   // dos arrondi : demi-cylindre aplati, toile, nerfs et dorure
-  const SW = 384, SH = Math.round(SW * H / (t * 1.18)), sp = spineCanvases(b, SW, SH);
-  const spineMat = new THREE.MeshPhysicalMaterial({ map: tex(sp.couleur.cv, { aniso: 16 }), roughnessMap: tex(sp.orm.cv, { srgb: false }), metalnessMap: tex(sp.orm.cv, { srgb: false }),
-    roughness: 1, metalness: 1, bumpMap: tex(sp.relief.cv, { srgb: false }), bumpScale: 2.2, sheen: .5, sheenRoughness: .55, sheenColor: new THREE.Color(b.livre.toile).lerp(new THREE.Color(0xffffff), .4) });
+  // dos : en définition moyenne sur le rayon (un dos y occupe une centaine de pixels), en pleine définition quand on approche le livre
+  const spineMat = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 1, bumpScale: 2.2, sheen: .5, sheenRoughness: .55, sheenColor: new THREE.Color(b.livre.toile).lerp(new THREE.Color(0xffffff), .4) });
+  dos(g.userData, spineMat, b, t, SW); g.userData.spineMat = spineMat;
   const spine = add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, H + .004, 40, 1, true, -Math.PI / 2, Math.PI), spineMat));
   spine.scale.z = bulge; spine.position.z = D / 2;
   // coiffes : petits demi-disques qui ferment le dos en tête et en queue
@@ -191,6 +199,42 @@ function makeBook(b, [cMap, cOr, cRel] = []) {
   g.userData.meshes = meshes;
   g.userData.mats = [...new Set(meshes.map(m => m.material))].map(m => ({ m, c: m.color.clone() }));
   return g;
+}
+
+// textures du dos à la largeur SW (les anciennes sont libérées)
+function dos(u, mat, b, t, SW) {
+  const SH = Math.round(SW * BOOK.H / (t * 1.18)), sp = spineCanvases(b, SW, SH), old = [mat.map, mat.roughnessMap, mat.bumpMap];
+  const orm = tex(sp.orm.cv, { srgb: false });
+  Object.assign(mat, { map: tex(sp.couleur.cv, { aniso: 16 }), roughnessMap: orm, metalnessMap: orm, bumpMap: tex(sp.relief.cv, { srgb: false }) });
+  for (const x of old) x?.dispose(); mat.needsUpdate = true; u.dosSW = SW;
+}
+// le livre qu'on approche : couverture imprimée et dos en pleine définition ; rendus au rayon quand il s'éloigne
+const proches = new Flux({
+  garder: 6, parallele: 2,
+  charger: async id => {
+    const bk = books.find(x => x.userData.b.id === id), u = bk.userData, b = u.b;
+    const [cMap, cOr, cRel] = await coverMaps(b), m = u.coverMat;
+    Object.assign(m, { map: cMap || fallbackCover(b), roughnessMap: cOr, metalnessMap: cOr, bumpMap: cRel, roughness: cOr ? 1 : .85, metalness: cOr ? 1 : 0 });
+    m.color.set('#ffffff'); u.mats.find(x => x.m === m)?.c.set('#ffffff'); m.needsUpdate = true;
+    dos(u, u.spineMat, b, u.t, 384); u.posee = null; redessiner();
+    return bk;
+  },
+  liberer: bk => {
+    const u = bk.userData, m = u.coverMat;
+    for (const k of ['map', 'roughnessMap', 'bumpMap']) m[k]?.dispose();
+    Object.assign(m, { map: null, roughnessMap: null, metalnessMap: null, bumpMap: null, roughness: .85, metalness: 0 }); m.color.set(u.b.livre.toile);
+    u.mats.find(x => x.m === m)?.c.set(u.b.livre.toile); m.needsUpdate = true;
+    dos(u, u.spineMat, u.b, u.t, voulu(u)); u.posee = null; redessiner();
+  },
+});
+// netteté des dos selon la distance au rayon regardé : 128 px sur le rayon et ses deux voisins de chaque côté,
+// 32 px plus loin (hors de l'image), 384 px pour le livre qu'on approche ; quelques dos refaits par image, les plus proches d'abord
+let pres = new Set([0, 1, 2]); const aAjuster = [];
+const voulu = u => proches.has(u.b.id) ? 384 : pres.has(u.rayon) ? 128 : 32;
+function nets(best) {
+  pres = new Set([best - 2, best - 1, best, best + 1, best + 2]);
+  for (const bk of books) if (voulu(bk.userData) !== bk.userData.dosSW && !aAjuster.includes(bk)) aAjuster.push(bk);
+  aAjuster.sort((a, b) => Math.abs(a.userData.rayon - best) - Math.abs(b.userData.rayon - best));
 }
 
 // ---------------------------------------------------------------- décors des rayons
@@ -354,7 +398,7 @@ function plate(text, sub) {      // plaque de laiton gravée sur le chant du ray
   c.fillStyle = 'rgba(45,28,10,.92)'; c.textAlign = 'center'; c.font = `600 64px ${SERIF}`;
   const T = text.toUpperCase(), sp = 9; let tot = 0; for (const ch of T) tot += c.measureText(ch).width + sp; let x = w / 2 - tot / 2 + sp / 2; c.textAlign = 'left';
   for (const ch of T) { c.fillText(ch, x, sub ? 82 : 102); x += c.measureText(ch).width + sp; }
-  if (sub) { c.textAlign = 'center'; c.font = `italic 34px ${SERIF}`; c.fillText(sub, w / 2, 132); }
+  if (sub) { c.textAlign = 'center'; c.font = `italic 34px ${SERIF}`; c.fillText(sub, w / 2, 132, w - 100); }
   for (const sx of [34, w - 34]) { c.fillStyle = 'rgba(60,40,15,.8)'; c.beginPath(); c.arc(sx, h / 2, 9, 0, 7); c.fill(); }
   const m = new THREE.Mesh(new THREE.BoxGeometry(.84, .13, .012), new THREE.MeshPhysicalMaterial({ map: tex(P.cv), metalness: .85, roughness: .35 }));
   m.castShadow = true; return m;
@@ -386,19 +430,65 @@ const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .22, .5, .92); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const hemi = new THREE.HemisphereLight('#ffe2bd', '#2a1c12', .5); scene.add(hemi);
-const shelfSpots = []; let shelfDim = 1;
+let shelfDim = 1;
+// deux projecteurs à ombre pour tous les rayons : ils suivent la vue (on n'en voit jamais plus d'un et demi à la fois)
+const lampes = new Lampes(scene, 2, () => { const sp = new THREE.SpotLight('#ffcf94', 0, 4.8, 1.15, .9, 1.3); sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -.0004; sp.shadow.radius = 3; return sp; });
+const focusVue = new THREE.Vector3();
 const fill = new THREE.DirectionalLight('#ffd9a8', .55); fill.position.set(-4, 6, 9); scene.add(fill);
 const lectern = new THREE.SpotLight('#fff0d8', 0, 9, .5, .7, 1.2); scene.add(lectern, lectern.target);    // éclaire le livre qu'on tient
 
 // ---------------------------------------------------------------- la bibliothèque
 const IW = 6.2, PITCH = 1.78, BASE = .42, SHD = 1.16, ZB = -.62;   // largeur intérieure, pas des rayons, socle, profondeur, fond
+// ---- répartir chaque famille sur autant de rayons qu'il faut
+// Un rayon garde de la place pour un serre-livre et un objet. Les événements se rangent par date et changent de rayon
+// de préférence entre deux siècles ; les autres familles par titre (sans l'article), en rayons de largeur égale.
+const PLACE = IW - 1.9, epaisseur = b => .27 + .06 * Math.max(0, (b.pages || 1) - 1) + .012;
+const romain = n => [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((s, [v, r]) => { while (n >= v) { s += r; n -= v; } return s; }, '');
+const siecleDe = a => a == null ? null : a > 0 ? Math.ceil(a / 100) : -Math.ceil(-a / 100 + 1e-9) || -1;
+function nomSiecles(a, b) {
+  if (a == null) return '';
+  const av = a < 0 && b < 0, f = s => t.romains ? romain(Math.abs(s)) : Math.abs(s), [x, y] = [a, b];
+  if (a === b) return t.romains ? t.siecle(Math.abs(a), a < 0).replace(/^\d+/, f(a)) : t.siecle(Math.abs(a), a < 0);
+  if (a < 0 && b > 0) return t.de(nomSiecles(a, a), nomSiecles(b, b)).replace(/ siècle| century/g, t.romains ? ' s.' : ' c.');
+  return t.romains ? t.siecles(Math.abs(x), Math.abs(y), av).replace(/^\d+/, f(x)).replace(/– \d+/, '– ' + f(y)) : t.siecles(Math.abs(x), Math.abs(y), av);
+}
+const cleTitre = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(l'|l’|le |la |les |un |une |the |a |an )/i, '').toLowerCase();
+function rayonner(familles) {
+  const out = [];
+  for (const F of familles) {
+    let rayons = [];
+    if (F.id === 'evenement') {
+      const L = [...F.livres].sort((a, b) => (a.annee ?? 1e9) - (b.annee ?? 1e9) || a.titre.localeCompare(b.titre)), paquets = [];
+      for (const b of L) { const s = siecleDe(b.annee), p = paquets.at(-1); if (p && p.s === s) p.livres.push(b); else paquets.push({ s, livres: [b] }); }
+      let cur = [], w = 0;
+      for (const p of paquets) {
+        const pw = p.livres.reduce((a, b) => a + epaisseur(b), 0);
+        if (cur.length && w + pw > PLACE) { rayons.push(cur); cur = []; w = 0; }
+        for (const b of p.livres) { if (cur.length && w + epaisseur(b) > PLACE) { rayons.push(cur); cur = []; w = 0; } cur.push(b); w += epaisseur(b); }
+      }
+      if (cur.length || !rayons.length) rayons.push(cur);
+    } else {
+      const L = [...F.livres].sort((a, b) => cleTitre(a.titre).localeCompare(cleTitre(b.titre))), tot = L.reduce((a, b) => a + epaisseur(b), 0);
+      const n = Math.max(1, Math.ceil(tot / PLACE)), cible = tot / n; let cur = [], w = 0;
+      for (const b of L) { if (cur.length && w + epaisseur(b) / 2 > cible * (rayons.length + 1) && rayons.length < n - 1) { rayons.push(cur); cur = []; } cur.push(b); w += epaisseur(b); }
+      rayons.push(cur);
+    }
+    rayons.forEach((livres, i) => {
+      let etiquette = null;
+      if (rayons.length > 1 && livres.length) {
+        if (F.id === 'evenement') etiquette = nomSiecles(siecleDe(livres[0].annee), siecleDe(livres.at(-1).annee));
+        else { const a = cleTitre(livres[0].titre)[0]?.toUpperCase(), z = cleTitre(livres.at(-1).titre)[0]?.toUpperCase(); etiquette = a === z ? a : `${a} – ${z}`; }
+      }
+      out.push({ ...F, livres, etiquette, dernier: i === rayons.length - 1, nRayons: rayons.length });
+    });
+  }
+  return out;
+}
 const books = [], spins = [], flames = [], rayons = [];
 async function build(cat, progres = () => {}) {
-  // d'abord toutes les couvertures, en parallèle (elles sont déjà en route depuis index.html)
-  let faits = 0; progres(0);
-  const maps = new Map(await Promise.all(cat.livres.map(async b => { const m = await coverMaps(b); progres(++faits); return [b.id, m]; })));
-  const groups = FAMILLES.map(f => ({ ...f, livres: cat.livres.filter(b => rayonDe(b) === f.id).sort((a, b) => (a.annee ?? 1e9) - (b.annee ?? 1e9) || a.titre.localeCompare(b.titre)) }))
-    .filter(f => f.id !== 'atelier' || f.livres.length);
+  // les couvertures ne se chargent plus ici : seulement quand on approche un livre (proches)
+  progres(0);
+  const groups = rayonner(FAMILLES.map(f => ({ ...f, livres: cat.livres.filter(b => rayonDe(b) === f.id) })).filter(f => f.id !== 'atelier' || f.livres.length));
   const S = groups.length, top = BASE + S * PITCH, wood = woodMat(1, 'x', [2, 1]), woodV = woodMat(2, 'y', [1, 3]), back = damaskMat();
   const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
   // montants, socle, corniche moulurée, fond damassé
@@ -418,32 +508,32 @@ async function build(cat, progres = () => {}) {
     const G = groups[k], y0 = BASE + (S - 1 - k) * PITCH, yTop = y0 + PITCH;
     box(IW, .07, SHD, wood, 0, y0 + .035, ZB + SHD / 2);                                  // tablette
     box(IW, .11, .05, wood, 0, y0 + .0, ZB + SHD + .02);                                   // chant mouluré
-    const pl = plate(G.nom, G.sous); pl.position.set(0, y0 - .0, ZB + SHD + .052); scene.add(pl);
+    const pl = plate(G.nom, G.etiquette || G.sous); pl.position.set(0, y0 - .0, ZB + SHD + .052); scene.add(pl);
     // lampe de laiton accrochée sous la tablette du dessus, qui éclaire le rayon
     const lampY = yTop - .1, bar = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, IW * .62, 24, 1, false, 0, Math.PI), brass);
     bar.rotation.z = Math.PI / 2; bar.rotation.x = -.4; bar.position.set(0, lampY, ZB + SHD - .02); bar.castShadow = true; scene.add(bar);
     const glow = new THREE.Mesh(new THREE.BoxGeometry(IW * .58, .008, .03), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb35c').multiplyScalar(.9) })); glow.position.set(0, lampY - .035, ZB + SHD - .03); scene.add(glow);
     for (const sx of [-1, 1]) { const arm = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .2, 8), brass); arm.position.set(sx * IW * .26, lampY + .07, ZB + SHD - .1); arm.rotation.x = .9; scene.add(arm); }
-    const sp = new THREE.SpotLight('#ffcf94', 16, 4.8, 1.15, .9, 1.3); sp.position.set(0, lampY - .05, ZB + SHD + .25); sp.target.position.set(0, y0 + .2, ZB + .2);
-    shelfSpots.push(sp); sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -.0004; sp.shadow.radius = 3; scene.add(sp, sp.target);
+    lampes.lieu(new THREE.Vector3(0, lampY - .05, ZB + SHD + .25), new THREE.Vector3(0, y0 + .2, ZB + .2), 16);
     // les livres, debout, dos vers nous, serrés entre deux serre-livres
     let x = -IW / 2 + .5; const zc = ZB + SHD - .2 - BOOK.D / 2 - .12;
     if (G.livres.length) { const be = bookend(-1); be.position.set(x - .06, y0 + .07, zc); scene.add(be); x += .02; }
     for (const b of G.livres) {
-      const bk = makeBook(b, maps.get(b.id)), t = bk.userData.t;
+      const bk = makeBook(b, k <= 2 ? 128 : 32), t = bk.userData.t;
       bk.position.set(x + t / 2, y0 + .07 + BOOK.H / 2 + .002, zc); scene.add(bk);
       bk.userData.home = bk.position.clone(); bk.userData.rayon = k; books.push(bk); x += t + .012;
     }
     if (G.livres.length) { const be = bookend(1); be.position.set(x + .05, y0 + .07, zc); scene.add(be); x += .3; }
     else { const card = emptyCard(G.vide || t.rayonVide); card.position.set(-IW / 2 + 1.1, y0 + .07 + .2, ZB + .2); card.rotation.set(-.12, .1, 0); scene.add(card); x = -IW / 2 + 1.9; }
     // décor dans la place qui reste, à droite
-    const deco = DECOR[G.id] || DECOR.evenement;
+    const deco = G.dernier ? DECOR[G.id] || DECOR.evenement : [];        // le décor seulement sur le dernier rayon d'une famille (ses lampes ne se multiplient pas)
     let r = IW / 2 - .3;
     for (const [i, [w, mk, dz = 0, ry = 0]] of deco.entries()) { if (r - w < x + .2) continue;
       const o = mk(); o.position.set(r - w / 2, y0 + .07, ZB + SHD / 2 + dz); o.rotation.y += ry + ((k * 1.7 + i) % 1 - .5) * .3; scene.add(o);
       if (o.userData.spin) spins.push(o.userData.spin); if (o.userData.flame) flames.push(o.userData); r -= w + .2; }
     rayons.push({ ...G, y: y0 + PITCH * .5 + .05 });
   }
+  progres(books.length);
   return { S, top };
 }
 
@@ -479,6 +569,8 @@ const matches = b => {
 const fmtDuree = s => s == null ? '—' : s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`;
 const FAMNOM = Object.fromEntries(FAMILLES.map(f => [f.id, f.un]));
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// l'atelier ouvert directement sur le plateau de ce livre (?lang et ?banc suivent)
+const lienCoulisses = d => { const q = new URLSearchParams(location.search); q.set('livre', d.id); return 'coulisses.html?' + q; };
 function showFiche(bk) {
   const d = bk.userData.b, f = ui.fiche;
   const lg = d.langue === L ? '' : `<span class="langue" lang="${esc(d.langue)}">${esc((traduit(d) ? t.texteTraduit : t.texteOriginal)(nomLangue(d.langue)))}</span>`;
@@ -493,7 +585,8 @@ function showFiche(bk) {
     ${tags?.length ? `<div class="tags">${tags.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
     ${d.sources?.length ? `<details><summary>${t.sources(d.sources.length)}</summary><ul>${d.sources.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
     <div class="actions"><button id="ouvrir">${t.ouvrir}</button><button id="ranger">${t.ranger}</button></div>
-    <div class="touches">${t.touches}</div>`;
+    <div class="touches">${t.touches}</div>
+    ${d.coulisses ? `<a class="vers-coulisses" href="${lienCoulisses(d)}">${t.voirCoulisses}</a>` : ''}`;
   f.classList.add('visible'); f.scrollTop = 0;
   f.querySelector('#ouvrir').onclick = () => openBook(bk); f.querySelector('#ranger').onclick = () => choose(null);
 }
@@ -530,8 +623,11 @@ function buildUI(cat) {
   ui.familles.innerHTML = chips.map(([id, nom]) => `<button data-f="${id}" class="${id === 'tous' ? 'actif' : ''}">${nom}</button>`).join('');
   ui.familles.onclick = e => { const id = e.target.dataset?.f; if (!id) return; filtre.famille = id; [...ui.familles.children].forEach(b => b.classList.toggle('actif', b.dataset.f === id));
     const r = rayons.find(r => r.id === id); if (r) view.ty = r.y; };
-  ui.rayons.innerHTML = rayons.map((r, i) => `<button data-i="${i}">${r.nom}<span>${t.livres(r.livres.length)}</span></button>`).join('');
-  ui.rayons.onclick = e => { const b = e.target.closest('button'); if (b) view.ty = rayons[+b.dataset.i].y; };
+  // navigation par famille (une famille peut occuper plusieurs rayons) : on va à son premier rayon
+  const fams = [...new Set(rayons.map(r => r.id))].map(id => { const rs = rayons.filter(r => r.id === id); return { id, nom: rs[0].nom, n: rs.reduce((a, r) => a + r.livres.length, 0), k: rs.length, y: rs[0].y }; });
+  ui.rayons.innerHTML = fams.map((f, i) => `<button data-i="${i}">${f.nom}<span>${t.livres(f.n)}${f.k > 1 ? ' · ' + t.nRayons(f.k) : ''}</span></button>`).join('');
+  ui.rayons.onclick = e => { const b = e.target.closest('button'); if (b) view.ty = fams[+b.dataset.i].y; };
+  navFams = fams;
   ui.cherche.oninput = () => { filtre.q = ui.cherche.value; const first = books.find(matches); if (first && filtre.q) view.ty = rayons[first.userData.rayon].y; };
 }
 addEventListener('pointermove', e => {
@@ -560,6 +656,7 @@ const tmpQ = new THREE.Quaternion(), qId = new THREE.Quaternion(), qTilt = new T
 let last = performance.now();
 // On ne redessine que si quelque chose bouge (caméra, livre, lumière) ; au repos, 12 images par seconde suffisent à la
 // flamme et au globe (la cadence image par image des dioramas), et le GPU se repose le reste du temps.
+let navFams = [];
 let rendus = 0, lastRender = -1e9, bestShown = -1, choixShown = null; const IDLE = 1000 / 12, EPS = 1e-4;
 const redessiner = () => { lastRender = -1e9; renderer.shadowMap.needsUpdate = true; };
 function frame(now) {
@@ -570,7 +667,8 @@ function frame(now) {
   updateCamera();
   // rayon actif dans la navigation
   let best = 0; rayons.forEach((r, i) => { if (Math.abs(r.y - view.y) < Math.abs(rayons[best].y - view.y)) best = i; });
-  if (best !== bestShown) { [...ui.rayons.children].forEach((b, i) => b.classList.toggle('actif', i === best)); bestShown = best; }
+  { const voulus = [chosen, hovered].filter(Boolean).map(b => b.userData.b.id); if (voulus.join() !== proches.dernier) { proches.dernier = voulus.join(); if (voulus.length) proches.vouloir(voulus); } }
+  if (best !== bestShown) { const fi = navFams.findIndex(f => f.id === rayons[best].id); [...ui.rayons.children].forEach((b, i) => b.classList.toggle('actif', i === fi)); bestShown = best; nets(best); }
   for (const bk of books) {
     const u = bk.userData, on = matches(bk), isC = bk === chosen;
     u.hov = (u.hov || 0) + (((bk === hovered && !chosen) ? 1 : 0) - (u.hov || 0)) * k * 1.6;
@@ -596,11 +694,12 @@ function frame(now) {
   }
   if (Math.abs((chosen ? 5 : 0) - lectern.intensity) > .002 || Math.abs((chosen ? .3 : 1) - shelfDim) > EPS) moving = true;
   lectern.intensity += ((chosen ? 5 : 0) - lectern.intensity) * k;
-  shelfDim += ((chosen ? .3 : 1) - shelfDim) * k; for (const sp of shelfSpots) sp.intensity = 16 * shelfDim; hemi.intensity = .5 * (.5 + .5 * shelfDim);
+  shelfDim += ((chosen ? .3 : 1) - shelfDim) * k; lampes.facteur = shelfDim; if (lampes.placer(focusVue.set(0, view.y - PITCH * .5, 0))) { renderer.shadowMap.needsUpdate = true; moving = true; } hemi.intensity = .5 * (.5 + .5 * shelfDim);
   if (!!chosen !== choixShown) { document.body.classList.toggle('choix', !!chosen); choixShown = !!chosen; }
   if (chosen) { lectern.position.copy(camera.position).add(new THREE.Vector3(-1.2, 1.4, .3)); lectern.target.position.copy(chosen.position); }
   for (const s of spins) s.rotation.y += dt * .08;
   for (const f of flames) { const fl = .85 + .15 * Math.sin(now * .013) * Math.sin(now * .0071 + 1); f.flame.scale.set(1, 2.3 * fl, 1); f.light.intensity = .35 * fl; }
+  for (let i = 0; i < 3 && aAjuster.length; i++) { const bk = aAjuster.shift(), u = bk.userData, w = voulu(u); if (w !== u.dosSW && w !== 384) { dos(u, u.spineMat, u.b, u.t, w); moving = true; } }
   if (booksMoving) renderer.shadowMap.needsUpdate = true;
   if (moving || booksMoving || now - lastRender >= IDLE - 2) { composer.render(); lastRender = now; rendus++; }
   requestAnimationFrame(frame);
@@ -615,14 +714,14 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
   let cat;
   try { cat = await (window.__catalogue || fetch('catalogue.json', { cache: 'no-cache' }).then(r => r.json())); }
   catch { ui.msg.textContent = t.introuvable; ui.filet.style.visibility = 'hidden'; return; }
-  performance.mark('etagere:catalogue');
+  cat = banc(cat); performance.mark('etagere:catalogue');
   if (cat.erreurs?.length) console.warn('Fiches invalides (ignorées) :\n' + cat.erreurs.join('\n'));
   const n = cat.livres.length;
   const { S } = await build(cat, k => { ui.msg.textContent = t.chargeLivres(n, k); ui.filet.style.setProperty('--p', .1 + .6 * (n ? k / n : 1)); });
   performance.mark('etagere:construite');
   ui.msg.textContent = t.preparation; ui.filet.style.setProperty('--p', .8);
   view.max = rayons[0].y; view.min = rayons[S - 1].y; view.y = view.ty = view.max;
-  buildUI(cat); fitCamera(); updateCamera();
+  buildUI(cat); fitCamera(); updateCamera(); lampes.placer(focusVue.set(0, view.y - PITCH * .5, 0));
   await nextFrame();
   // shaders compilés en tâche de fond (KHR_parallel_shader_compile), puis une image complète (passes d'effets comprises)
   try { await renderer.compileAsync(scene, camera); } catch { renderer.compile(scene, camera); }
@@ -633,5 +732,6 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
   last = performance.now(); requestAnimationFrame(frame);
   await nextFrame();
   ui.noir.classList.add('leve'); performance.mark('etagere:prete');
+  window.__mesure = () => mesure(renderer, scene);
   window.__etagere = { books, rayons, view, renderer, composer, gtao, rendus: () => rendus, choose: id => choose(books.find(b => b.userData.b.id === id) || null) };
 })();

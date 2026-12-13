@@ -46,7 +46,8 @@ export function buildCatalogue(root) {
     const img = n => fs.existsSync(path.join(ap, n)) ? `dioramas/${nom}/apercu/${n}` : null;
     const { $schema, ...fiche } = m;
     livres.push({ ...fiche, url: `dioramas/${nom}/`, duree: infos.duree ?? null, pages: infos.pages ?? 1,
-      images: { couverture: img('couverture.jpg'), or: img('couverture-or.png'), relief: img('couverture-relief.png'), affiche: img('affiche.jpg') } });
+      images: { couverture: img('couverture.jpg'), or: img('couverture-or.png'), relief: img('couverture-relief.png'), affiche: img('affiche.jpg') },
+      coulisses: fs.existsSync(path.join(dir, nom, 'coulisses', 'pieces.json')) ? `dioramas/${nom}/coulisses/pieces.json` : null });
   }
   return { version: 1, genere: new Date().toISOString(), livres, erreurs, avertissements };
 }
