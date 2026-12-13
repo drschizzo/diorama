@@ -97,6 +97,7 @@ const scriptChargement = echec => `(() => {
   const attendre = () => window.ready ? requestAnimationFrame(() => requestAnimationFrame(fini)) : setTimeout(attendre, 40);
   attendre(); setTimeout(fini, 60000);
   addEventListener('error', () => { if (fait) return; el.querySelector('p').firstChild.textContent = ${JSON.stringify(echec)}; el.querySelector('.pw-filet').remove(); dire('erreur'); });
+  document.addEventListener('webglcontextlost', () => dire('perdu'), true);   // le GPU a lâché (souvent un téléphone à court de mémoire)
 })();`;
 
 // Le lecteur d'un diorama. Sa politique de sécurité (CSP) n'autorise que les fichiers du site : pas de script ni de

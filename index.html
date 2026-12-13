@@ -12,7 +12,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--fond); color: var(--encre); font-family: var(--serif); overflow: hidden; }
-canvas#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: default; }
+canvas#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: default; touch-action: none; }
 canvas#scene.main { cursor: pointer; }
 
 /* ---- en-tête */
@@ -104,6 +104,13 @@ footer { position: fixed; left: 40px; bottom: 22px; font-size: 12px; font-style:
   header { flex-direction: column; padding: 18px 20px 40px; } .outils { align-items: flex-start; } .familles { justify-content: flex-start; }
   nav#rayons { display: none; } aside#fiche { width: 100vw; padding: 46vh 22px 30px; background: linear-gradient(rgba(10,7,5,0), rgba(10,7,5,.95) 46vh); }
   .marque h1 { font-size: 30px; }
+}
+/* au doigt : pas de survol ni de raccourcis clavier ; des boutons plus grands */
+@media (pointer: coarse) {
+  #bulle, #fiche .touches { display: none; }
+  #fiche .actions { position: sticky; bottom: 0; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); background: #0a0705; box-shadow: 0 -18px 18px #0a0705; }
+  .familles button { padding: 8px 15px; font-size: 14px; } #fiche .actions button { padding: 14px 22px; }
+  footer { left: 20px; right: 20px; bottom: calc(14px + env(safe-area-inset-bottom)); text-align: center; }
 }
 </style>
 <link rel="stylesheet" href="./etagere/chargement.css">

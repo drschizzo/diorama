@@ -12,6 +12,8 @@
 #   ./diorama lecteur [nom]             → régénère index.html depuis la fiche (sans nom : tous)
 #   ./diorama publier <nom> [--oui]     → vérifie puis envoie le diorama à la bibliothèque centrale (pull request)
 #   ./diorama publier <nom> --local <dossier>  → le copie dans une bibliothèque locale
+#   ./diorama leger <nom>               → budget mobile : le diorama dans le profil léger des téléphones
+#   ./diorama film <nom>                → apercu/film.mp4 : la boucle filmée, pour les appareils sans 3D (facultatif)
 #   ./diorama stills|sheet|loopcheck|audit|zcheck|camcheck|eval|video <nom> [options]   (voir moteur/capture.mjs)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -50,6 +52,7 @@ case "$cmd" in
     node "$here/moteur/capture.mjs" publier-verifier || exit 1
     echo "· audit…"; node "$here/moteur/capture.mjs" audit 2>&1 | grep -v 'status of 404' | tail -1 | grep -q '✔' || { echo "✘ audit : ./diorama audit pour le détail"; exit 1; }
     echo "· loopcheck…"; node "$here/moteur/capture.mjs" loopcheck 2>&1 | grep -v 'status of 404' | tail -1 | grep -q '✔' || { echo "✘ boucle : ./diorama loopcheck pour le détail"; exit 1; }
+    echo "· budget mobile…"; node "$here/moteur/capture.mjs" leger 2>&1 | grep -v 'status of 404' | tail -1   # avertissement seulement
     exec node "$here/moteur/capture.mjs" publier-envoyer "$@" ;;
   lecteur)
     if [ -z "$1" ]; then for d in "$here"/dioramas/*/; do [ -f "$d/diorama.json" ] && (cd "$d" && node "$here/moteur/capture.mjs" lecteur); done; exit 0; fi ;;

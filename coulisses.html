@@ -90,6 +90,13 @@ footer { position: fixed; left: 40px; bottom: 22px; font-size: 12px; font-style:
   aside#fiche { width: 100vw; padding: 52vh 22px 30px; background: linear-gradient(rgba(10,7,5,0), rgba(10,7,5,.95) 52vh); }
   .marque h1 { font-size: 30px; }
 }
+/* au doigt : pas de survol ; l'établi suit le geste, les boutons sont plus grands */
+canvas#scene { touch-action: none; }
+@media (pointer: coarse) {
+  #bulle { display: none; }
+  #fiche .suite button { padding: 12px 0; font-size: 15px; } #fiche .actions a, #fiche .actions button { padding: 14px 20px; }
+  footer { left: 20px; right: 20px; bottom: calc(14px + env(safe-area-inset-bottom)); text-align: center; }
+}
 </style>
 <link rel="stylesheet" href="./etagere/chargement.css">
 <script type="importmap">

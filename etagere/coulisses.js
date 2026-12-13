@@ -14,12 +14,14 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { L, t as TL, tr, LANGUES, changerLangue } from './langues.js';
-import { banc, mesure, Lampes, Flux, liberer } from './socle.js';
+import { banc, mesure, Lampes, Flux, liberer, LEGER, TACTILE, alleger } from './socle.js';
 
 const C = {
   fr: { titrePage: 'L’envers du décor — dioramas en papier', marque: 'Dioramas en papier', titre: 'L’envers du décor', retour: '← La bibliothèque',
     compte: (p, l) => `${p} pièce${p > 1 ? 's' : ''} sortie${p > 1 ? 's' : ''} de ${l} livre${l > 1 ? 's' : ''}`,
     pied: 'Survolez une pièce pour la nommer · cliquez pour l’examiner · molette ou flèches pour longer l’établi',
+    piedTactile: 'Touchez une pièce pour l’examiner · glissez de côté pour longer l’établi',
+    touchesTactile: 'Un doigt : tourner · deux doigts : approcher',
     chargement: 'On allume l’atelier…', charge: (n, k) => `On déballe les pièces… ${k} / ${n}`, pose: 'On dispose l’établi…',
     pieces: n => `${n} pièce${n > 1 ? 's' : ''}`, livres: n => `${n} livre${n > 1 ? 's' : ''}`, chercher: 'Chercher un livre, une pièce…', livre: 'Livre', taille: 'Taille', posee: 'Posée à', page: 'Double page',
     voir: 'La voir dans son livre', reposer: 'La reposer', touches: 'Glisser : tourner · molette : approcher · ← → : pièce voisine · Échap : reposer',
@@ -28,6 +30,8 @@ const C = {
   en: { titrePage: 'Behind the scenes — paper dioramas', marque: 'Paper dioramas', titre: 'Behind the scenes', retour: '← The library',
     compte: (p, l) => `${p} piece${p > 1 ? 's' : ''} taken out of ${l} book${l > 1 ? 's' : ''}`,
     pied: 'Hover a piece to name it · click to examine it · scroll or arrow keys to walk along the bench',
+    piedTactile: 'Tap a piece to examine it · swipe sideways to walk along the bench',
+    touchesTactile: 'One finger: turn · two fingers: zoom',
     chargement: 'Switching on the workshop…', charge: (n, k) => `Unpacking the pieces… ${k} / ${n}`, pose: 'Laying out the bench…',
     pieces: n => `${n} piece${n > 1 ? 's' : ''}`, livres: n => `${n} book${n > 1 ? 's' : ''}`, chercher: 'Search a book, a piece…', livre: 'Book', taille: 'Size', posee: 'Posed at', page: 'Spread',
     voir: 'See it in its book', reposer: 'Put it down', touches: 'Drag: turn · scroll: zoom · ← →: next piece · Esc: put down',
@@ -272,19 +276,23 @@ function chute(color, rnd) {
 
 // ---------------------------------------------------------------- scène
 const cvs = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(1.5, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+// léger (téléphone) : pas de passes d'effets, anticrénelage natif, ombres PCF simples et plus petites
+const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: LEGER, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(LEGER ? 1.25 : 1.5, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = LEGER ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;     // le rendu du moteur : les couleurs des pièces restent celles de leur livre
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#0b0806'); scene.fog = new THREE.Fog('#0b0806', 6, 14);
 { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .2; }
 const FOV = 30, camera = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, .01, 40);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
-const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
-{ const setSize = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => setSize(Math.ceil(w / 2), Math.ceil(h / 2)); gtao.setSize(innerWidth, innerHeight); }   // occlusion à demi-résolution gtao.updateGtaoMaterial({ radius: .12, distanceExponent: 1.4, thickness: .5, scale: 1, samples: 16 }); composer.addPass(gtao);
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .18, .5, .93));
-composer.addPass(new OutputPass());
+const composer = LEGER ? null : new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
+if (composer) {
+  composer.addPass(new RenderPass(scene, camera));
+  const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+  { const setSize = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => setSize(Math.ceil(w / 2), Math.ceil(h / 2)); gtao.setSize(innerWidth, innerHeight); }   // occlusion à demi-résolution gtao.updateGtaoMaterial({ radius: .12, distanceExponent: 1.4, thickness: .5, scale: 1, samples: 16 }); composer.addPass(gtao);
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .18, .5, .93));
+  composer.addPass(new OutputPass());
+}
+const rendre = () => composer ? composer.render() : renderer.render(scene, camera);
 scene.add(new THREE.HemisphereLight('#fff1e0', '#2a1c12', .35));          // lumière à peine chaude : les couleurs des pièces restent les leurs
 const fill = new THREE.DirectionalLight('#fff0dc', .35); fill.position.set(-3, 5, 6); scene.add(fill);
 const controls = new OrbitControls(camera, cvs); controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = .08; controls.enablePan = false; controls.autoRotateSpeed = .7;
@@ -299,6 +307,7 @@ function textes() {
     el.onclick = e => { const l = e.target.dataset?.l; if (l && l !== L) changerLangue(l); };
   }
 }
+if (TACTILE) document.querySelector('footer[data-c="pied"]')?.setAttribute('data-c', 'piedTactile');
 textes();
 
 // ---------------------------------------------------------------- chargement : les fiches tout de suite, les pièces plateau par plateau
@@ -361,7 +370,7 @@ const kraftMat = paper(kraft), ficelleMat = new THREE.MeshStandardMaterial({ col
 const PARTAGE = new Set([FIB.albedo, FIB.normal, kraftMat, ficelleMat, pinceMat, brass, steel]);
 const colisGeo = new THREE.BoxGeometry(1, 1, 1);
 // lampes : deux projecteurs à ombre pour tout l'établi, qui suivent le plateau regardé
-const lampes = new Lampes(scene, 2, () => { const sp = new THREE.SpotLight('#ffe9cc', 0, 6, .75, .75, 1.4); sp.castShadow = true; sp.shadow.mapSize.set(2048, 2048); sp.shadow.bias = -.0002; sp.shadow.normalBias = .01; sp.shadow.radius = 3; return sp; });
+const lampes = new Lampes(scene, 2, () => { const sp = new THREE.SpotLight('#ffe9cc', 0, 6, .75, .75, 1.4); sp.castShadow = true; sp.shadow.mapSize.setScalar(LEGER ? 1024 : 2048); sp.shadow.bias = -.0002; sp.shadow.normalBias = .01; sp.shadow.radius = 3; return sp; });
 
 function construire(lots) {
   const longueur = disposer(lots), x0 = -.6, x1 = longueur + .6, L = x1 - x0, front = Math.max(.6, ...plateaux.map(p => p.zMax)) + .26;            // une bande devant pour les outils
@@ -434,6 +443,7 @@ async function garnir(i) {
   for (let i = 0; i < 7; i++) { const a = attache(); a.position.set(pl.x0 + .12 + rnd() * (pl.W - .24), .004 + .001, front - .04 - rnd() * .14); a.rotation.y = rnd() * 6; G.add(a); }
   for (let i = 0; i < 6; i++) { const ch = chute(cols[i % cols.length], rnd); ch.position.set(pl.x0 + .1 + rnd() * (pl.W - .2), .005 + i * .0002, front - .05 - rnd() * .15); ch.rotation.z = rnd() * 6; G.add(ch); }
   // première apparition : on compile hors de la vue, puis on déballe
+  alleger(G);
   try { await renderer.compileAsync(G, camera, scene); } catch {}
   scene.add(G); pl.colis.visible = false;
   for (const it of pl.items) if (it.g) pieces.push(it);
@@ -446,7 +456,7 @@ function vider(G, i) {
   liberer(G, PARTAGE); pl.colis.visible = true; renderer.shadowMap.needsUpdate = true; reveil(300);
 }
 // le plateau regardé d'abord, puis ses voisins ; cinq au plus en mémoire
-const etabli = new Flux({ charger: garnir, liberer: vider, garder: 5, parallele: 1 });
+const etabli = new Flux({ charger: garnir, liberer: vider, garder: LEGER ? 3 : 5, parallele: 1 });
 const demander = i => etabli.vouloir([i, i + 1, i - 1, i + 2, i - 2].filter(k => k >= 0 && k < plateaux.length));
 
 // couleurs dominantes des pièces d'un livre (pour le nuancier et les chutes)
@@ -478,6 +488,8 @@ function vuePlateau(i) {
   tient(b); let y0 = 1, y1 = -1; for (const p of pts) { v.copy(p).project(camTest); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
   const dy = ((my - .1 - my) / 2 - (y0 + y1) / 2) * b * Math.tan(FOV / 2 * Math.PI / 180), up = new THREE.Vector3(0, 1, 0).applyQuaternion(camTest.quaternion);
   tgt.addScaledVector(up, -dy);
+  // en portrait la caméra recule bien plus loin (le plateau doit tenir en largeur) : le brouillard recule d'autant
+  const recul = camTest.aspect < .8 ? Math.max(0, b - 4.5) : 0; scene.fog.near = 6 + recul; scene.fog.far = 14 + recul;
   return { pos: tgt.clone().addScaledVector(dir, b), tgt };
 }
 function vuePiece(it) {
@@ -528,7 +540,7 @@ function examiner(it) {
     <dl><dt>${C.livre}</dt><dd>${esc(tr(b, 'titre'))}${b.date || b.annee ? ` · ${esc(tr(b, 'date') || b.annee)}` : ''}</dd>
     <dt>${C.taille}</dt><dd>${C.cm(h)}${it.k < 1 ? `<br><i>${C.reduiteLong(Math.round(1 / it.k))}</i>` : ''}</dd><dt>${C.posee}</dt><dd>${C.s(it.p.t)}${(b.pages || 1) > 1 ? ` · ${C.page} ${it.p.page}` : ''}</dd></dl>
     <div class="actions"><a id="voir" href="${b.url}">${C.voir}</a><button id="reposer">${C.reposer}</button></div>
-    <div class="touches">${C.touches}</div>
+    <div class="touches">${TACTILE ? C.touchesTactile : C.touches}</div>
     <div class="suite"><button id="prec">${C.precedente}</button><button id="suiv">${C.suivante}</button></div>`;
   ui.fiche.classList.add('visible');
   document.getElementById('reposer').onclick = reposer;
@@ -565,9 +577,13 @@ cvs.addEventListener('pointermove', e => {
   if (it) { ui.bulle.innerHTML = `<b>${esc(it.p.nom)}</b><small>${esc(tr(it.plateau.lot.b, 'titre'))}</small>`; ui.bulle.style.left = Math.min(innerWidth - 330, e.clientX + 18) + 'px'; ui.bulle.style.top = (e.clientY + 18) + 'px'; ui.bulle.classList.add('visible'); }
   else ui.bulle.classList.remove('visible');
 });
-cvs.addEventListener('pointerdown', e => { appui = { x: e.clientX, y: e.clientY }; if (mode === 'examen') controls.autoRotate = false; });
+cvs.addEventListener('pointerdown', e => { appui = { x: e.clientX, y: e.clientY, t: performance.now() }; if (mode === 'examen') controls.autoRotate = false; });
 cvs.addEventListener('pointerup', e => {
-  if (!appui || Math.hypot(e.clientX - appui.x, e.clientY - appui.y) > 5) return; appui = null;
+  if (!appui) return;
+  const dx = e.clientX - appui.x, dy = e.clientY - appui.y;
+  // au doigt, sur l'établi : un geste de côté passe au plateau voisin
+  if (e.pointerType === 'touch' && mode === 'etabli' && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy) && performance.now() - appui.t < 900) { appui = null; allerA(courant - Math.sign(dx)); return; }
+  if (Math.hypot(dx, dy) > (e.pointerType === 'touch' ? 12 : 5)) return; appui = null;
   if (mode === 'etabli') { const it = pick(e); if (it) { survol = null; it.lift = 0; examiner(it); } }
 });
 cvs.addEventListener('pointerleave', () => { survol = null; ui.bulle.classList.remove('visible'); });
@@ -582,7 +598,7 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown') allerA(courant + 1); else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') allerA(courant - 1);
 });
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight);
   if (mode === 'etabli' && plateaux.length) { const v = vuePlateau(courant); camera.position.copy(v.pos); cam.tgt.copy(v.tgt); } reveil(500);
 });
 
@@ -609,7 +625,7 @@ function frame(now) {
   for (const it of pieces) { const want = it === survol ? 1 : 0; if (Math.abs(it.lift - want) > .002) { it.lift = lerp(it.lift, want, .18); it.g.position.y = it.y0 + .018 * ease(it.lift); it.g.rotation.z = .025 * ease(it.lift) * Math.sin(it.num); bouge = true; renderer.shadowMap.needsUpdate = true; } }
   if (cam.off || cam.offTo) camera.setViewOffset(innerWidth, innerHeight, cam.off, 0, innerWidth, innerHeight); else camera.clearViewOffset();
   if (bouge) reveil(120);
-  if (now < eveilJusqua) composer.render();
+  if (now < eveilJusqua) rendre();
 }
 
 // ---------------------------------------------------------------- démarrage
@@ -630,10 +646,10 @@ function frame(now) {
   performance.mark('c:compile');
   lampes.placer(v.tgt); demander(d0); ui.msg.textContent = C.charge(1, 0);
   await etabli.attendre(d0); performance.mark('c:premier-plateau');
-  composer.render(); performance.mark('c:image');
+  rendre(); performance.mark('c:image');
   allerA(d0); cam.dur = 2200;
   ui.noir.classList.add('leve');
   requestAnimationFrame(frame);
   window.__mesure = () => mesure(renderer, scene);
-  window.__coulisses = { pieces, plateaux, examiner, reposer, allerA, renderer, composer };
+  window.__coulisses = { pieces, plateaux, examiner, reposer, allerA, renderer, composer, camera, scene };
 })();

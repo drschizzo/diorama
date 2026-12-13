@@ -26,7 +26,7 @@ import { registre, versionDev, figer, ecrireLecteur, changerMoteur, verifierMote
 
 const mode = process.argv[2] || 'serve';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const W = +arg('w', 1280), H = +arg('h', 720);
+const W = +arg('w', mode === 'leger' ? 412 : 1280), H = +arg('h', mode === 'leger' ? 869 : 720);   // leger : un téléphone tenu droit
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');   // racine du projet (moteur, node_modules, dioramas)
 const sceneDir = process.cwd(), sceneRel = path.relative(root, sceneDir).split(path.sep).join('/');
 const hasScene = fs.existsSync(path.join(sceneDir, 'scene.js')) && !sceneRel.startsWith('..');
@@ -124,7 +124,8 @@ else {
   page.on('console', m => { if (m.type() !== 'debug') console.log('[page]', m.text()); });
   page.on('pageerror', e => { console.log('[pageerror]', e.message); process.exit(1); });
   await page.setViewport({ width: Math.min(W, 1920), height: Math.min(H, 1080) });
-  await page.goto(`http://localhost:${port}/${sceneRel}/index.html?capture&w=${W}&h=${H}${arg('cam') ? '&cam=' + arg('cam') : ''}${arg('flags') ? '&' + arg('flags') : ''}`);
+  const debut = Date.now();
+  await page.goto(`http://localhost:${port}/${sceneRel}/index.html?capture&w=${W}&h=${H}${mode === 'leger' ? '&qualite=legere' : ''}${arg('cam') ? '&cam=' + arg('cam') : ''}${arg('flags') ? '&' + arg('flags') : ''}`);
   await page.waitForFunction('window.ready === true', { timeout: 120000 });
   const D = await page.evaluate('window.DURATION');
   const grab = (t, fmt = 'image/png', q) => page.evaluate((t, fmt, q) => { window.renderAt(t); window.renderAt(t); return document.querySelector('canvas').toDataURL(fmt, q); }, t, fmt, q);
@@ -250,10 +251,37 @@ else {
       console.log(`${pb.length ? '✘' : '✔'} plan ${s.t0.toFixed(1)} s (scène ${(s.t0 / SLOW).toFixed(1)})  ${len.toFixed(1)} s  ${pb.join(' · ')}`);
     }
     console.log(bad ? `✘ ${bad} plan(s) trop agités : un plan = un seul mouvement lent (run({ shots }))` : `✔ caméra posée : ${shots.length} plans`);
-  } else if (mode === 'video') {
-    const fps = +arg('fps', 30), loops = +arg('loops', 1), out = arg('out', 'film.mp4');
+  } else if (mode === 'leger') {
+    // budget mobile : le diorama dans le profil léger (celui des téléphones), au pire instant de sa boucle
+    const BUDGET = { triangles: 1.2e6, texturesMo: 128, geometrieMo: 96, construction: 4000 };
+    const r = await page.evaluate(async () => {
+      const D = window.DURATION, sc = window.__dbg.scene; let pire = { tris: 0 };
+      for (let i = 1; i < 12; i++) { const t = D * i / 12; window.renderAt(t); let tris = 0;
+        sc.traverseVisible(o => { if (o.isMesh && o.geometry) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
+        if (tris > pire.tris) pire = { tris, t }; }
+      const tex = new Set(), geos = new Set(); let px = 0, oct = 0;
+      sc.traverse(o => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture) tex.add(v);
+        const g = o.geometry; if (g && !geos.has(g)) { geos.add(g); for (const a of Object.values(g.attributes)) oct += a.array?.byteLength || 0; if (g.index) oct += g.index.array.byteLength; } });
+      for (const t of tex) { const im = t.image; if (im?.width) px += im.width * im.height * (t.generateMipmaps === false ? 1 : 4 / 3); }
+      const t0 = performance.now(); for (let k = 0; k < 10; k++) window.renderAt(pire.t); const ms = (performance.now() - t0) / 10;
+      return { qualite: window.QUALITE, triangles: Math.round(pire.tris), t: +(pire.t).toFixed(1), texturesMo: Math.round(px * 4 / 1048576), geometrieMo: Math.round(oct / 1048576), ms: +ms.toFixed(1) };
+    });
+    const construction = Date.now() - debut;
+    if (r.qualite !== 'legere') { console.log('✘ ce moteur n\'a pas de profil léger (moteur ≥ 1.1.0)'); process.exit(1); }
+    const ligne = (nom, v, max, u = '') => { const ok = v <= max; if (!ok) process.exitCode = 1; console.log(`  ${ok ? '✔' : '!'} ${nom.padEnd(12)} ${String(v).padStart(9)}${u}   (budget ${max}${u})`); };
+    console.log(`profil léger, ${W}×${H} :`);
+    ligne('triangles', r.triangles, BUDGET.triangles); ligne('textures', r.texturesMo, BUDGET.texturesMo, ' Mo'); ligne('géométrie', r.geometrieMo, BUDGET.geometrieMo, ' Mo');
+    ligne('construction', construction, BUDGET.construction, ' ms');
+    console.log(`  · pire instant t = ${r.t} s · ${r.ms} ms par image sur cette machine`);
+    console.log(process.exitCode ? '! au-dessus du budget mobile : le diorama risque d\'être lent ou de ne pas s\'ouvrir sur un vieux téléphone' : '✔ dans le budget mobile');
+  } else if (mode === 'video' || mode === 'film') {
+    // film : la boucle pour la bibliothèque (apercu/film.mp4), montrée aux appareils trop faibles pour la 3D.
+    // 1280×720, H.264 « main » (décodé en matériel par tous les téléphones), compressé pour rester sous 16 Mo.
+    const film = mode === 'film', fps = +arg('fps', 30), loops = film ? 1 : +arg('loops', 1), out = arg('out', film ? 'apercu/film.mp4' : 'film.mp4');
+    if (film) fs.mkdirSync(path.dirname(out), { recursive: true });
     const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
-      '-c:v', 'libx264', '-preset', arg('preset', 'slow'), '-crf', arg('crf', '16'), '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+      '-c:v', 'libx264', '-preset', arg('preset', 'slow'), '-crf', arg('crf', film ? '27' : '16'), ...(film ? ['-profile:v', 'main', '-level', '4.0', '-tune', 'grain', '-g', String(fps * 2)] : []),
+      '-pix_fmt', 'yuv420p', '-r', String(fps), '-an', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
     const N = Math.round(D * fps), t0 = Date.now();
     for (let i = 0; i < N; i++) {
       const buf = Buffer.from((await grab(i / fps, 'image/jpeg', .95)).split(',')[1], 'base64');
@@ -267,7 +295,7 @@ else {
       await new Promise(r => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', out], { stdio: 'inherit' }).on('close', r));
       fs.unlinkSync(list); fs.unlinkSync(tmp);
     }
-    console.log('→', out, ((Date.now() - t0) / 60000).toFixed(1), 'min');
+    console.log('→', out, `${(fs.statSync(out).size / 1048576).toFixed(1)} Mo`, ((Date.now() - t0) / 60000).toFixed(1), 'min');
   }
   await browser.close();
   server.close();

@@ -1,6 +1,7 @@
 // Publication d'un diorama dans la bibliothèque centrale.
 //
-// Un paquet ne contient que : diorama.json, scene.js, briques.js (facultatif), apercu/ (couverture, affiche, infos)
+// Un paquet ne contient que : diorama.json, scene.js, briques.js (facultatif), apercu/ (couverture, affiche, infos ; et
+// film.mp4, facultatif : la boucle filmée que la bibliothèque montre aux appareils trop faibles pour la 3D)
 // et coulisses/ (facultatif : les pièces exportées pour l'atelier, pieces.json + des .glb sans fichier ni adresse externe).
 // Le lecteur index.html n'en fait pas partie : la bibliothèque le régénère depuis la fiche, avec sa propre politique
 // de sécurité ; le moteur et three non plus : elle a déjà toutes les versions figées.
@@ -13,6 +14,7 @@ import { verifierMoteur, SEMVER } from './versions.mjs';
 
 export const FICHIERS = ['diorama.json', 'scene.js', 'briques.js'];
 export const APERCU = ['couverture.jpg', 'couverture-or.png', 'couverture-relief.png', 'affiche.jpg', 'infos.json'];
+export const FILM = 'film.mp4';          // apercu/film.mp4 : ./diorama film <nom>
 const IGNORES = new Set(['index.html', 'frames', 'apercu', 'coulisses', '.DS_Store', 'film.mp4']);
 const IMPORTS_PERMIS = s => s === 'diorama' || s === 'three' || s.startsWith('three/addons/') || s === './briques.js' || s === './diorama.json';
 // ce qu'un diorama n'a jamais besoin de faire : la politique de sécurité du lecteur l'empêche déjà, on le refuse dès l'envoi
@@ -21,7 +23,7 @@ const INTERDITS = [
   [/document\.cookie|localStorage|sessionStorage|indexedDB/, 'stockage du navigateur'], [/\beval\s*\(|new\s+Function\s*\(/, 'eval / new Function'],
   [/window\.open\s*\(|\btop\.location|parent\.location|postMessage\s*\(/, 'sortie de la page'], [/https?:\/\//, 'adresse externe'],
 ];
-const LIMITE_JS = 1024 * 1024, LIMITE_APERCU = 3 * 1024 * 1024, LIMITE_COULISSES = 6 * 1024 * 1024, LIMITE_PIECE = 3 * 1024 * 1024, MAX_PIECES = 40;
+const LIMITE_JS = 1024 * 1024, LIMITE_APERCU = 3 * 1024 * 1024, LIMITE_COULISSES = 6 * 1024 * 1024, LIMITE_PIECE = 3 * 1024 * 1024, MAX_PIECES = 40, LIMITE_FILM = 16 * 1024 * 1024;
 // extensions glTF que l'atelier sait lire ; tout le reste (et toute adresse) est refusé
 const GLTF_PERMIS = new Set(['EXT_meshopt_compression', 'KHR_mesh_quantization', 'KHR_materials_emissive_strength', 'KHR_materials_unlit', 'KHR_materials_sheen',
   'KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_ior', 'KHR_materials_specular', 'KHR_texture_transform']);
@@ -91,8 +93,15 @@ export function verifierPaquet(root, dir, { central = false } = {}) {
   // aperçus
   let tailleAp = 0;
   for (const n of APERCU) { const p = f(path.join('apercu', n)); if (!fs.existsSync(p)) erreurs.push(`apercu/${n} manquant : ./diorama vignettes ${fiche.id}`); else tailleAp += fs.statSync(p).size; }
-  if (fs.existsSync(f('apercu'))) for (const n of fs.readdirSync(f('apercu'))) if (!APERCU.includes(n) && n !== '.DS_Store') (central ? erreurs : avertissements).push(`apercu/${n} : ${central ? 'fichier non autorisé' : 'non publié'}`);
+  if (fs.existsSync(f('apercu'))) for (const n of fs.readdirSync(f('apercu'))) if (!APERCU.includes(n) && n !== FILM && n !== '.DS_Store') (central ? erreurs : avertissements).push(`apercu/${n} : ${central ? 'fichier non autorisé' : 'non publié'}`);
   if (tailleAp > LIMITE_APERCU) erreurs.push(`aperçus trop lourds (${(tailleAp / 1048576).toFixed(1)} Mo > 3 Mo)`);
+  const film = f(path.join('apercu', FILM));
+  if (fs.existsSync(film)) {               // un vrai MP4 (boîte ftyp en tête), de taille raisonnable
+    const t = fs.statSync(film).size, tete = Buffer.alloc(12), fd = fs.openSync(film, 'r'); fs.readSync(fd, tete, 0, 12, 0); fs.closeSync(fd);
+    if (tete.toString('latin1', 4, 8) !== 'ftyp') erreurs.push(`apercu/${FILM} : pas un fichier MP4`);
+    if (t > LIMITE_FILM) erreurs.push(`apercu/${FILM} trop lourd (${(t / 1048576).toFixed(1)} Mo > ${LIMITE_FILM / 1048576} Mo) : ./diorama film ${fiche.id} --crf 30`);
+    if (!central && fs.existsSync(f('scene.js')) && fs.statSync(f('scene.js')).mtimeMs > fs.statSync(film).mtimeMs) avertissements.push(`apercu/${FILM} plus ancien que la scène : ./diorama film ${fiche.id}`);
+  } else if (!central) avertissements.push(`pas de film pour les appareils sans 3D : ./diorama film ${fiche.id} (facultatif)`);
   erreurs.push(...verifierCoulisses(dir));
   if (!central && fs.existsSync(f('coulisses/pieces.json')) && fs.existsSync(f('scene.js')) && fs.statSync(f('scene.js')).mtimeMs > fs.statSync(f('coulisses/pieces.json')).mtimeMs)
     avertissements.push(`coulisses plus anciennes que la scène : ./diorama coulisses ${fiche.id} pour les refaire`);
@@ -108,6 +117,7 @@ export function copierPaquet(dir, dest) {
   fs.rmSync(dest, { recursive: true, force: true }); fs.mkdirSync(path.join(dest, 'apercu'), { recursive: true });
   for (const n of FICHIERS) if (fs.existsSync(path.join(dir, n))) fs.copyFileSync(path.join(dir, n), path.join(dest, n));
   for (const n of APERCU) fs.copyFileSync(path.join(dir, 'apercu', n), path.join(dest, 'apercu', n));
+  if (fs.existsSync(path.join(dir, 'apercu', FILM))) fs.copyFileSync(path.join(dir, 'apercu', FILM), path.join(dest, 'apercu', FILM));
   const c = path.join(dir, 'coulisses');
   if (fs.existsSync(path.join(c, 'pieces.json'))) {
     fs.mkdirSync(path.join(dest, 'coulisses'));

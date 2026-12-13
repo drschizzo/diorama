@@ -18,12 +18,28 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Version du moteur. Une version figée (moteur/versions/<x.y.z>/) ne change plus jamais ; pour engine.js, c'est la
 // prochaine version à figer : augmente-la (ajout de brique → mineure, changement de rendu → majeure) avant ./diorama figer.
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 export { THREE };
 export const params = new URLSearchParams(location.search);
 const CAPTURE = params.has('capture');
 const W = +params.get('w') || innerWidth, H = +params.get('h') || innerHeight;
+// ---- profil de qualité : « haute » (le rendu de référence) ou « legere » (téléphones, petites machines).
+// Choisi d'après l'appareil, forcé par ?qualite=haute|legere. La capture est toujours en haute, sauf ?qualite=legere.
+// Le profil léger garde la même scène, la même chronologie et le même hasard (mêmes positions, mêmes couleurs) ; il
+// allège la matière : impressions et fibres en demi-définition, pièces sans biseau et à contour moins dense, une seule
+// ombre, ni vernis ni transparence physique, pas de post-production (occlusion, halo, flou), 30 images par seconde au
+// plus et une résolution adaptée à la cadence.
+export function profilQualite(q = params.get('qualite')) {
+  if (q === 'haute' || q === 'legere') return q;
+  if (CAPTURE) return 'haute';
+  const nav = navigator, mem = nav.deviceMemory || 8, coeurs = nav.hardwareConcurrency || 8;
+  const mobile = nav.userAgentData?.mobile || /Android|iPhone|iPod|Mobi/i.test(nav.userAgent);
+  const tablette = nav.maxTouchPoints > 1 && /Macintosh|iPad|Android/i.test(nav.userAgent);
+  return mobile || tablette || mem <= 4 || coeurs <= 4 ? 'legere' : 'haute';
+}
+export const QUALITE = profilQualite();
+const LEGER = QUALITE === 'legere';
 
 // ================================================================ utilitaires
 export function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -99,11 +115,14 @@ export function track(keys, ease = smooth) {
 }
 
 // ================================================================ rendu
-export const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(CAPTURE ? 1 : Math.min(devicePixelRatio, 1.5));
+// léger : pas de post-production, donc l'anticrénelage natif (MSAA du tampon d'affichage, presque gratuit sur un GPU de
+// téléphone) ; le tampon n'est conservé que pour la capture (toDataURL), le garder coûte une copie par image
+export const renderer = new THREE.WebGLRenderer({ antialias: LEGER, preserveDrawingBuffer: !LEGER || CAPTURE, powerPreference: 'high-performance' });
+renderer.setPixelRatio(CAPTURE ? 1 : Math.min(devicePixelRatio, LEGER ? 1 : 1.5));
 renderer.setSize(W, H, !CAPTURE);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+if (LEGER && !CAPTURE) renderer.shadowMap.autoUpdate = false;     // léger : ombres recalculées une image sur deux (voir run)
 renderer.toneMapping = THREE.NeutralToneMapping;
 document.body.appendChild(renderer.domElement);
 
@@ -117,8 +136,10 @@ export const PAGES = [{ world, hill: null, block: null, skyMat: null, y: 0 }];
 let curPage = 0;
 
 // ================================================================ textures de papier procédurales
-function makePaperTextures() {
-  const S = 1024, rnd = mulberry32(99);
+// léger : 512 px au lieu de 1024 (quatre fois moins de mémoire et de calcul au démarrage), fibres à la même taille sur
+// le papier : deux fois plus courtes en pixels, quatre fois moins nombreuses
+function makePaperTextures(S = LEGER ? 512 : 1024) {
+  const rnd = mulberry32(99), k = S / 1024;
   const h = new Float32Array(S * S);
   for (const [cells, amp] of [[6, .45], [24, .25], [96, .14], [384, .08]]) {
     const g = new Float32Array(cells * cells).map(() => rnd());
@@ -136,12 +157,12 @@ function makePaperTextures() {
   const fc = document.createElement('canvas'); fc.width = fc.height = S;
   const cx = fc.getContext('2d', { willReadFrequently: true });
   cx.fillStyle = '#808080'; cx.fillRect(0, 0, S, S); cx.lineCap = 'round';
-  for (let i = 0; i < 9000; i++) {
-    const x0 = rnd() * S, y0 = rnd() * S, ang = rnd() * Math.PI * 2, len = 8 + rnd() * 55;
+  for (let i = 0, nf = Math.round(9000 * k * k); i < nf; i++) {
+    const x0 = rnd() * S, y0 = rnd() * S, ang = rnd() * Math.PI * 2, len = (8 + rnd() * 55) * k;
     const bend = (rnd() - .5) * len * .8, x1 = x0 + Math.cos(ang) * len, y1 = y0 + Math.sin(ang) * len;
     const mx = (x0 + x1) / 2 - Math.sin(ang) * bend, my = (y0 + y1) / 2 + Math.cos(ang) * bend;
     cx.strokeStyle = rnd() < .55 ? `rgba(255,255,255,${.05 + rnd() * .12})` : `rgba(0,0,0,${.04 + rnd() * .09})`;
-    cx.lineWidth = .5 + rnd() * 1.3;
+    cx.lineWidth = Math.max(.5, (.5 + rnd() * 1.3) * k);
     const bx0 = Math.min(x0, x1, mx) - 2, bx1 = Math.max(x0, x1, mx) + 2, by0 = Math.min(y0, y1, my) - 2, by1 = Math.max(y0, y1, my) + 2;
     for (let ox = -S; ox <= S; ox += S) for (let oy = -S; oy <= S; oy += S) { if (bx1 + ox < 0 || bx0 + ox > S || by1 + oy < 0 || by0 + oy > S) continue; cx.beginPath(); cx.moveTo(x0 + ox, y0 + oy); cx.quadraticCurveTo(mx + ox, my + oy, x1 + ox, y1 + oy); cx.stroke(); }
   }
@@ -149,7 +170,7 @@ function makePaperTextures() {
   for (let i = 0; i < S * S; i++) h[i] += (fd[i * 4] - 128) / 128 * .55 + (rnd() - .5) * .05;
   let mn = 1e9, mx = -1e9; for (const v of h) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
   for (let i = 0; i < S * S; i++) h[i] = (h[i] - mn) / (mx - mn);
-  const nData = new Uint8Array(S * S * 4), aData = new Uint8Array(S * S * 4), str = 3.2;
+  const nData = new Uint8Array(S * S * 4), aData = new Uint8Array(S * S * 4), str = 3.2 * (k < 1 ? .7 : 1);   // pixels deux fois plus grands : pente adoucie
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const i = y * S + x;
     const l = h[y * S + (x + S - 1) % S], r = h[y * S + (x + 1) % S], u = h[((y + S - 1) % S) * S + x], d = h[((y + 1) % S) * S + x];
@@ -162,12 +183,13 @@ function makePaperTextures() {
     const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(.9, .9);
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
-    t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+    t.anisotropy = ANISO; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
   };
   const ac = document.createElement('canvas'); ac.width = ac.height = S;
   ac.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(aData.buffer), S, S), 0, 0);
   return { albedo: mk(aData, true), normal: mk(nData, false), albedoCanvas: ac };
 }
+const ANISO = LEGER ? 2 : 8;
 export const TEX = makePaperTextures();
 
 const matCache = new Map();
@@ -185,9 +207,19 @@ export function paperMat(color, o = {}) {
 }
 // grain du papier à deux échelles : la texture de base (fibres longues, ondulations) + une seconde lecture 5,3× plus fine
 // (dent du papier, fibres courtes) qui garde du détail en très gros plan, et une marbrure basse fréquence de la teinte
+// léger : deux lectures au lieu de quatre (la dent fine de la teinte, les ondulations du relief)
 export function paperDetail(m) {
-  m.customProgramCacheKey = () => 'paper-detail';
-  m.onBeforeCompile = sh => {
+  m.customProgramCacheKey = () => LEGER ? 'paper-detail-l' : 'paper-detail';
+  m.onBeforeCompile = LEGER ? sh => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace('vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
+        `vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+        sampledDiffuseColor.rgb *= .62 + .4 * texture2D( map, vMapUv * 5.3 + vec2( .37, .11 ) ).r;`)
+      .replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+        `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+        vec3 mapM = texture2D( normalMap, vNormalMapUv * .23 + vec2( .13, .51 ) ).xyz * 2.0 - 1.0;
+        mapN = vec3( mapN.xy + mapM.xy * 1.6, mapN.z );`);
+  } : sh => {
     sh.fragmentShader = sh.fragmentShader
       .replace('vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
         `vec4 sampledDiffuseColor = texture2D( map, vMapUv );
@@ -235,8 +267,40 @@ export function bake(root, { skip = [], metal = 0 } = {}) {
   // retrait groupé par parent (remove() un par un recherche et décale le tableau des enfants à chaque fois)
   const parents = new Map(); for (const o of drop) { const p = o.parent; (parents.get(p) || parents.set(p, new Set()).get(p)).add(o); }
   for (const [p, out] of parents) { const keep = p.children.filter(c => !out.has(c)); p.children.length = 0; for (const c of keep) p.children.push(c); for (const o of out) { o.parent = null; o.dispatchEvent({ type: 'removed' }); p.dispatchEvent({ type: 'childremoved', child: o }); } }
-  const m = new THREE.Mesh(mergeGeometries(geos), bakedMat); m.castShadow = m.receiveShadow = true; root.add(m);
+  const m = new THREE.Mesh(souder(mergeGeometries(geos)), bakedMat); m.castShadow = m.receiveShadow = true; root.add(m);
   return m;
+}
+// soudure exacte : les sommets identiques au bit près (position, normale, uv, couleur) n'en font plus qu'un, et la
+// géométrie devient indexée. Les triangles, leur ordre et chaque valeur restent les mêmes : rendu identique, mais deux
+// à trois fois moins de mémoire et de sommets à transformer (les faces d'une pièce partagent leurs sommets).
+function souder(g) {
+  if (g.index) return g;
+  const noms = Object.keys(g.attributes), A = noms.map(k => g.attributes[k]);
+  if (A.some(a => a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array))) return g;
+  const V = A.map(a => new Uint32Array(a.array.buffer, a.array.byteOffset, a.array.length)), S = A.map(a => a.itemSize);
+  const n = g.attributes.position.count; let cap = 1; while (cap < n * 2) cap <<= 1;
+  const table = new Int32Array(cap).fill(-1), remap = new Uint32Array(n), first = new Uint32Array(n); let u = 0;
+  for (let i = 0; i < n; i++) {
+    let h = 2166136261;
+    for (let a = 0; a < V.length; a++) { const v = V[a], s = S[a], o = i * s; for (let k = 0; k < s; k++) h = Math.imul(h ^ v[o + k], 16777619); }
+    for (let slot = (h ^ h >>> 15) & (cap - 1); ; slot = (slot + 1) & (cap - 1)) {
+      const j = table[slot];
+      if (j < 0) { table[slot] = i; remap[i] = u; first[u++] = i; break; }
+      let same = true;
+      for (let a = 0; a < V.length && same; a++) { const v = V[a], s = S[a], oi = i * s, oj = j * s; for (let k = 0; k < s; k++) if (v[oi + k] !== v[oj + k]) { same = false; break; } }
+      if (same) { remap[i] = remap[j]; break; }
+    }
+  }
+  if (u > n * .85) return g;
+  const out = new THREE.BufferGeometry();
+  A.forEach((a, ai) => {
+    const s = S[ai], src = a.array, dst = new Float32Array(u * s);
+    for (let k = 0; k < u; k++) { const o = first[k] * s, d = k * s; for (let c = 0; c < s; c++) dst[d + c] = src[o + c]; }
+    out.setAttribute(noms[ai], new THREE.BufferAttribute(dst, s, a.normalized));
+  });
+  out.setIndex(new THREE.BufferAttribute(u < 65536 ? Uint16Array.from(remap) : remap, 1));
+  for (const gr of g.groups) out.addGroup(gr.start, gr.count, gr.materialIndex);
+  return out;
 }
 // tranche du carton : plus claire (âme blanche)
 export function edgeMat(color) { return paperMat('#' + new THREE.Color(color).lerp(new THREE.Color('#fffaf0'), .35).getHexString(), { normalScale: new THREE.Vector2(.2, .2) }); }
@@ -292,10 +356,22 @@ export function handCut(shape, { amp = CUT.amp, torn = false, segs = 18 } = {}) 
   const ex = shape.extractPoints(segs), size = bbDiag(ex.shape);
   const a = amp * (torn ? Math.min(.0035, size * .012) : Math.min(.0009, size * .0055)), step = torn ? Math.min(.006, Math.max(.0025, size / 60)) : Math.max(.004, Math.min(.03, size / 14));
   const aa = torn ? Math.min(a, step * .3) : a;           // jamais plus que le pas : un contour qui se recoupe se triangule mal
-  const fix = pts => wobble(resample(pts, step), aa, { torn });
+  const fix = pts => { const rs = resample(pts, step), w = wobble(rs, aa, { torn }); return LEGER && !torn ? clairsemer(rs, w) : w; };
   const sh = new THREE.Shape(fix(ex.shape));
   ex.holes.forEach(h => sh.holes.push(new THREE.Path(fix(h))));
   return sh;
+}
+// léger : un point sur deux du contour découpé (les angles vifs sont gardés). Le tracé est d'abord calculé en entier,
+// pour consommer le même hasard qu'en qualité haute : la suite de la scène reste identique.
+function clairsemer(rs, w) {
+  const n = rs.length; if (n < 12 || w.length !== n) return w;
+  const out = [], t1 = new THREE.Vector2(), t2 = new THREE.Vector2();
+  for (let i = 0; i < n; i++) {
+    if (i % 2 === 0) { out.push(w[i]); continue; }
+    t1.subVectors(rs[i], rs[(i - 1 + n) % n]).normalize(); t2.subVectors(rs[(i + 1) % n], rs[i]).normalize();
+    if (t1.dot(t2) < .97) out.push(w[i]);
+  }
+  return out;
 }
 // normales de la tranche lissées entre facettes voisines (< 50°) : une courbe découpée reste une courbe, pas un polygone
 const _sides = new Map();
@@ -326,9 +402,9 @@ function smoothSides(g) {
 // géométrie de pièce : découpe à la main + léger biseau (la tranche accroche la lumière comme un vrai bord de carton)
 function pieceGeo(shape, thick, segs, { cut = true, torn = false } = {}) {
   const sh = cut ? handCut(shape, { torn, segs }) : shape;
-  const bev = thick >= .004 && !torn ? Math.min(thick * .22, .0011) : 0;
+  const bev = thick >= .004 && !torn && !LEGER ? Math.min(thick * .22, .0011) : 0;   // léger : pas de biseau (5 fois moins de tranche)
   const g = new THREE.ExtrudeGeometry(sh, bev ? { depth: thick - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 2, curveSegments: segs }
-    : { depth: thick, bevelEnabled: false, curveSegments: segs });
+    : { depth: thick, bevelEnabled: false, curveSegments: LEGER ? Math.max(6, segs >> 1) : segs });
   if (bev) g.translate(0, 0, bev);
   smoothSides(g);
   return g;
@@ -475,8 +551,9 @@ export function bookAngles(t) {
 }
 // ---- impressions : canevas papier (encre multipliée par la fibre du papier)
 const PX = 2048;
+const IMPRESSIONS = [];                    // canevas imprimés par le moteur : vidés une fois envoyés au GPU (voir run)
 function sheetCanvas(w, h, bg) {
-  const cv = document.createElement('canvas'); cv.width = PX; cv.height = Math.round(PX * h / w);
+  const cv = document.createElement('canvas'); cv.width = PX; cv.height = Math.round(PX * h / w); IMPRESSIONS.push(cv);
   const c = cv.getContext('2d'); c.fillStyle = bg; c.fillRect(0, 0, cv.width, cv.height);
   return { cv, c, w: cv.width, h: cv.height };
 }
@@ -486,10 +563,19 @@ function paperGrain(P, tiles = 9) {
   for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) c.drawImage(TEX.albedoCanvas, x, y, s, s);
   c.restore();
 }
-function canvasTex(cv) { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+// léger : une impression se dessine en 2048 px (mêmes lavis, mêmes traits, même texte qu'en haute), puis est réduite à
+// 1024 px dès qu'elle est finie : quatre fois moins de mémoire, et un seul grand canevas vivant à la fois
+function demi(P) {
+  if (!LEGER || P.cv.width <= 1024) return P;
+  const cv = document.createElement('canvas'); cv.width = P.cv.width >> 1; cv.height = Math.round(P.cv.height / 2);
+  const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(P.cv, 0, 0, cv.width, cv.height);
+  P.cv.width = P.cv.height = 1; IMPRESSIONS.push(cv);
+  return Object.assign(P, { cv, c, w: cv.width, h: cv.height });
+}
+function canvasTex(cv) { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; return t; }
 function grainNormal(rx, ry) { const n = TEX.normal.clone(); n.repeat.set(rx, ry); n.needsUpdate = true; return n; }
 function printMat(P, { w = BOOK.W, h = BOOK.L, ns = .45, rough = .86, extra = {} } = {}) {
-  paperGrain(P);
+  paperGrain(P); demi(P);
   const m = new THREE.MeshPhysicalMaterial({ map: canvasTex(P.cv), normalMap: grainNormal(w * .9, h * .9), normalScale: new THREE.Vector2(ns, ns),
     roughness: rough, sheen: .3, sheenRoughness: .7, sheenColor: new THREE.Color(0xfff6e8), ...extra });
   m.userData.print = P; return m;
@@ -566,14 +652,21 @@ function clothCanvas(col, w, h) {
 }
 function clothMat(design) {
   const W = BOOK.W + 2 * BOOK.over, L = BOOK.L + BOOK.over;
-  const col = clothCanvas(BOOK.cloth, W, L), orm = sheetCanvas(W, L, 'rgb(255,235,0)'), bump = sheetCanvas(W, L, '#fff');
+  const col = clothCanvas(BOOK.cloth, W, L);
+  if (!design) { demi(col);   // toile nue (plat inférieur, dos, chants) : masque et relief seraient uniformes → mêmes valeurs, sans texture
+    const map = canvasTex(col.cv); map.anisotropy = LEGER ? ANISO : 16;
+    return new THREE.MeshPhysicalMaterial({ map, roughness: 235 / 255, metalness: 0, sheen: .6, sheenRoughness: .6, sheenColor: new THREE.Color(BOOK.cloth).lerp(new THREE.Color(0xffffff), .5) });
+  }
+  const orm = sheetCanvas(W, L, 'rgb(255,235,0)'), bump = sheetCanvas(W, L, '#fff');
   // anti-crénelage du lettrage : le masque d'or et le relief sont adoucis (un bord net au pixel près scintille en
   // reflet métallique dès que la couverture est vue de loin ou en biais), l'or reste satiné plutôt que miroir
   orm.c.filter = 'blur(1.6px)'; bump.c.filter = 'blur(3px)';
-  if (design) { coverDesign(col.c, col.w, col.h, 'color'); coverDesign(orm.c, orm.w, orm.h, 'orm'); coverDesign(bump.c, bump.w, bump.h, 'bump'); }
-  if (design) BOOK.coverCanvases = { couleur: col.cv, or: orm.cv, relief: bump.cv };   // exportés pour l'étagère (window.exportCover)
-  const tex = cv => { const t = new THREE.CanvasTexture(cv); t.anisotropy = 16; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; return t; };
-  const map = canvasTex(col.cv); map.anisotropy = 16;
+  coverDesign(col.c, col.w, col.h, 'color'); coverDesign(orm.c, orm.w, orm.h, 'orm'); coverDesign(bump.c, bump.w, bump.h, 'bump');
+  if (CAPTURE) BOOK.coverCanvases = { couleur: col.cv, or: orm.cv, relief: bump.cv };   // exportés pour l'étagère (window.exportCover, en capture)
+  if (!CAPTURE) { demi(col); demi(orm); demi(bump); }
+  const an = LEGER ? ANISO : 16;
+  const tex = cv => { const t = new THREE.CanvasTexture(cv); t.anisotropy = an; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; return t; };
+  const map = canvasTex(col.cv); map.anisotropy = an;
   return new THREE.MeshPhysicalMaterial({ map, roughnessMap: tex(orm.cv), metalnessMap: tex(orm.cv), roughness: 1, metalness: 1, bumpMap: tex(bump.cv), bumpScale: 1.2,
     sheen: .6, sheenRoughness: .6, sheenColor: new THREE.Color(BOOK.cloth).lerp(new THREE.Color(0xffffff), .5) });
 }
@@ -803,7 +896,7 @@ export function page(n, o = {}) {
 // la page du ciel se réimprime aux couleurs de la scène (appelé par skyTheatre)
 function repaintSky(cols, o) {
   if (!BOOK.built) return;
-  const P = skyPrint(cols, o); paperGrain(P);
+  const P = skyPrint(cols, o); paperGrain(P); demi(P);
   BOOK.skyMat.map.image = P.cv; BOOK.skyMat.map.needsUpdate = true;
 }
 // le sol de la scène : pièce collée sur la page (visible dès l'ouverture), et une seconde couche déchirée qui se pose
@@ -1618,11 +1711,11 @@ export const lights = {
 };
 {
   const { key, spot, rim } = lights;
-  key.position.set(-5, 8.5, 6.5); key.castShadow = true; key.shadow.mapSize.set(4096, 4096);
+  key.position.set(-5, 8.5, 6.5); key.castShadow = true; key.shadow.mapSize.setScalar(LEGER ? 2048 : 4096);
   Object.assign(key.shadow.camera, { left: -7.6, right: 7.6, top: 7.6, bottom: -7.6, near: .5, far: 34 });
   key.shadow.bias = -0.0002; key.shadow.normalBias = 0.006; key.shadow.radius = 2.5; key.shadow.blurSamples = 12;
   rim.position.set(4, 5, -7);
-  spot.position.set(4.5, 8.5, 4.5); spot.castShadow = true; spot.shadow.mapSize.set(2048, 2048); spot.shadow.bias = -0.0004; spot.shadow.normalBias = .01; spot.shadow.radius = 4;
+  spot.position.set(4.5, 8.5, 4.5); spot.castShadow = !LEGER; spot.shadow.mapSize.set(2048, 2048); spot.shadow.bias = -0.0004; spot.shadow.normalBias = .01; spot.shadow.radius = 4;   // léger : une seule ombre portée (celle du jour)
   Object.values(lights).forEach(l => scene.add(l)); scene.add(spot.target);
 }
 // ambiance : un projecteur dans le noir tant que le livre est fermé, la lumière du jour une fois le monde construit.
@@ -1654,22 +1747,28 @@ function updateLook(t, extra) {
 }
 
 // ================================================================ post-production
-const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
-const composer = new EffectComposer(renderer, rt);
-composer.addPass(new RenderPass(scene, camera));
-const gtao = new GTAOPass(scene, camera, W, H);
-gtao.updateGtaoMaterial({ radius: .18, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 16, distanceFallOff: 1 });
-gtao.blendIntensity = .9;
-if (!params.has('nogtao')) composer.addPass(gtao);
-composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); if(any(isnan(c))||any(isinf(c.rgb))) c=vec4(0.,0.,0.,1.); gl_FragColor=vec4(clamp(c.rgb,0.,40.),c.a); }' }));
-export const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), .3, .45, 1.6);
-if (!params.has('nobloom')) composer.addPass(bloom);
-export const bokeh = new BokehPass(scene, camera, { focus: 5, aperture: .0035, maxblur: .006 });
-if (!params.has('nobokeh')) composer.addPass(bokeh);
-composer.addPass(new OutputPass());
-export const finish = new ShaderPass({
+// léger : aucune passe ; la scène est rendue directement à l'écran (tons et sRGB appliqués par le renderer), le vignetage
+// est un dégradé CSS posé sur le canevas (même assombrissement, sans coût GPU). bloom / bokeh / finish restent exportés
+// avec les mêmes champs, pour qu'une scène qui les règle fonctionne dans les deux profils.
+const rt = LEGER ? null : new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
+const composer = LEGER ? null : new EffectComposer(renderer, rt);
+if (composer) {
+  composer.addPass(new RenderPass(scene, camera));
+  const gtao = new GTAOPass(scene, camera, W, H);
+  gtao.updateGtaoMaterial({ radius: .18, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 16, distanceFallOff: 1 });
+  gtao.blendIntensity = .9;
+  if (!params.has('nogtao')) composer.addPass(gtao);
+  composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); if(any(isnan(c))||any(isinf(c.rgb))) c=vec4(0.,0.,0.,1.); gl_FragColor=vec4(clamp(c.rgb,0.,40.),c.a); }' }));
+}
+const factice = u => ({ enabled: false, uniforms: Object.fromEntries(Object.entries(u).map(([k, v]) => [k, { value: v }])) });
+export const bloom = LEGER ? { ...factice({}), strength: .3, radius: .45, threshold: 1.6 } : new UnrealBloomPass(new THREE.Vector2(W, H), .3, .45, 1.6);
+if (composer && !params.has('nobloom')) composer.addPass(bloom);
+export const bokeh = LEGER ? factice({ focus: 5, aperture: .0035, maxblur: .006 }) : new BokehPass(scene, camera, { focus: 5, aperture: .0035, maxblur: .006 });
+if (composer && !params.has('nobokeh')) composer.addPass(bokeh);
+composer?.addPass(new OutputPass());
+export const finish = LEGER ? factice({ time: 0, res: new THREE.Vector2(W, H) }) : new ShaderPass({
   uniforms: { tDiffuse: { value: null }, time: { value: 0 }, res: { value: new THREE.Vector2(W, H) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform vec2 res; varying vec2 vUv;
@@ -1679,7 +1778,7 @@ export const finish = new ShaderPass({
       c.rgb+=(hash(floor(vUv*res/1.5)+fract(time*7.13)*vec2(91.7,37.3))-.5)*.035*(1.-.5*dot(c.rgb,vec3(.33)));
       gl_FragColor=c; }`,
 });
-composer.addPass(finish);
+composer?.addPass(finish);
 
 // ================================================================ caméra : boucle fermée d'images-clés [t, [x,y,z], [tx,ty,tz]]
 export function cameraLoop(keys) {
@@ -1698,10 +1797,16 @@ export function cameraLoop(keys) {
   };
 }
 
+// écran en portrait (téléphone tenu droit) : à 34° de champ vertical, on ne verrait qu'une tranche du livre. Le champ
+// s'ouvre pour garder la largeur qu'aurait un écran de rapport 1,25. Rien ne change à partir de ce rapport.
+const FOV = 34, LARGEUR_MIN = 1.25;
+function cadrer() {
+  const a = camera.aspect; camera.fov = a >= LARGEUR_MIN ? FOV : 2 * Math.atan(Math.tan(FOV * Math.PI / 360) * LARGEUR_MIN / a) * 180 / Math.PI;
+}
 function resize() {
   if (CAPTURE) return;
-  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); finish.uniforms.res.value.set(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; cadrer(); camera.updateProjectionMatrix(); finish.uniforms.res.value.set(innerWidth, innerHeight);
 }
 
 // ================================================================ lecteur + caméra libre
@@ -1717,9 +1822,42 @@ export function shotCamera(shots) {
     return { p: s.from[0].map((v, k) => lerp(v, s.to[0][k], u)), q: s.from[1].map((v, k) => lerp(v, s.to[1][k], u)) };
   };
 }
+// ---- profil léger, une fois la scène construite : aussi pour les matériaux et images créés par scene.js.
+// Le papier garde son reflet satiné ; le vernis et la transparence physique (une passe de rendu en moins) disparaissent ; toute image
+// de plus de 1024 px est réduite. Les objets restent les mêmes (une scène peut continuer à les animer).
+function alleger() {
+  const vus = new Set(), MAXT = 1024;
+  const reduire = t => {
+    if (!t || vus.has(t)) return; vus.add(t); t.anisotropy = Math.min(t.anisotropy, ANISO);
+    const im = t.image, ok = typeof HTMLCanvasElement !== 'undefined' && (im instanceof HTMLCanvasElement || im instanceof HTMLImageElement || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap));
+    if (!ok || Math.max(im.width, im.height) <= MAXT) return;
+    const k = MAXT / Math.max(im.width, im.height), cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+    cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); t.image = cv; t.needsUpdate = true;
+  };
+  scene.traverse(o => {
+    for (const m of [].concat(o.material || [])) {
+      if (!m || vus.has(m)) continue; vus.add(m);
+      if (m.isMeshPhysicalMaterial) { m.clearcoat = 0; m.transmission = 0; m.iridescence = 0; m.anisotropy = 0; m.dispersion = 0; }
+      for (const k of ['map', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'normalMap', 'alphaMap', 'aoMap']) reduire(m[k]);
+    }
+  });
+}
+// ---- les impressions du moteur (pages, toile, gardes) n'ont plus besoin de leur canevas une fois envoyées au GPU : on
+// les envoie toutes (même celles des pages pas encore visibles), puis on vide les canevas. Même image, ~10 Mo de
+// mémoire en moins par impression (4 en léger). Gardés en capture, qui les relit (couverture exportée).
+function viderImpressions() {
+  if (CAPTURE) return;
+  const imp = new Set(IMPRESSIONS);
+  scene.traverse(o => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m || {})) if (v?.isTexture && imp.has(v.image)) renderer.initTexture(v); });
+  for (const cv of imp) { cv.width = cv.height = 1; }
+  IMPRESSIONS.length = 0;
+}
 export function run(cfg) {
   const SLOW = TL.slow || 1, D = TL.D * SLOW, camFn = cfg.shots ? shotCamera(cfg.shots) : cameraLoop(cfg.camera);
   scene.traverse(o => { if (o.isMesh && !o.userData.noShadow) { o.castShadow = true; o.receiveShadow = true; } else if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  if (LEGER) alleger();
+  viderImpressions();
   // ---- repli du monde dans le livre (voir foldWorldIntoBook)
   const updateFold = BOOK.built ? foldWorldIntoBook() : () => {};
   setPageCtx(0);
@@ -1743,8 +1881,10 @@ export function run(cfg) {
     bokeh.uniforms.focus.value = dist;
     bokeh.uniforms.aperture.value = (cfg.aperture ?? .0035) * clamp(2.2 / dist, .35, 1.5);
     finish.uniforms.time.value = tReal;
-    composer.render();
+    if (composer) composer.render();
+    else { if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = (++images & 1) === 1; renderer.render(scene, camera); }
   }
+  let images = 0;
   // ---- audit des apparitions : une pièce posée dans world sans life() ni bâtisseur est visible dès l'ouverture
   // du livre (elle flotte au-dessus de la page avant que le monde ne se construise). On simule la chronologie
   // sans rendre d'image et on liste toute pièce en relief déjà visible au début de la double page.
@@ -1862,7 +2002,9 @@ export function run(cfg) {
     return [k, c.toDataURL(k === 'couleur' ? 'image/jpeg' : 'image/png', .9)];
   }));
   window.renderAt = renderAt; window.renderInfo = () => { let n = 0; scene.traverse(o => { if (o.isMesh) n++; }); return { meshes: n, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }; window.DURATION = D; window.SLOW = SLOW; window.shotStarts = cfg.shots ? cfg.shots.map(s => s.t[0] * SLOW) : null; window.camAt = t => camFn(t / SLOW); window.ready = true;
-  if (!CAPTURE) setTimeout(() => {
+  window.QUALITE = QUALITE;
+  if (!CAPTURE) setTimeout(() => {      // l'audit est une aide d'auteur : pas sur un téléphone
+    if (LEGER) { renderAt(0); return; }
     const r = auditAppearances(); renderAt(0);
     if (r.count) console.warn(`⚠ ${r.count} pièce(s) visible(s) avant la construction (t = ${r.at.toFixed(2)} s) : enveloppe-les dans life() / un bâtisseur`, r.items);
   }, 0);
@@ -1880,15 +2022,33 @@ export function run(cfg) {
   .pw-title{position:fixed;top:18px;left:22px;color:#f3e7cf;font:600 22px Georgia,serif;text-shadow:0 2px 8px #000;pointer-events:none;transition:opacity .6s}
   .pw-title small{display:block;font:italic 15px Georgia,serif;opacity:.8;margin-top:3px}
   .pw-help{position:fixed;top:18px;right:18px;color:#ddd;font:12px/1.6 system-ui;background:rgba(0,0,0,.5);padding:9px 12px;border-radius:7px;pointer-events:none;display:none}
-  .pw-hidden{opacity:0!important;pointer-events:none}`;
+  .pw-hidden{opacity:0!important;pointer-events:none}
+  .pw-vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,${
+    // même assombrissement que la passe finale : × mix(.55, 1, smoothstep(1.15, .35, r)), r en hauteurs d'écran
+    Array.from({ length: 9 }, (_, i) => { const r = .35 + i * .1, u = clamp((1.15 - r) / .8), a = .45 * (1 - u * u * (3 - 2 * u)); return `rgba(0,0,0,${a.toFixed(3)}) ${(r * 100).toFixed(0)}vh`; }).join(',')})}
+  .pw-tourner{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#f3e7cf;font:italic 15px Georgia,serif;text-align:center;background:rgba(0,0,0,.55);padding:10px 16px;border-radius:8px;pointer-events:none;transition:opacity 1s;max-width:70vw}
+  @media (pointer:coarse){
+    .pw-ui{opacity:.85;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))} .pw-ui button{padding:9px 12px;font-size:15px}
+    .pw-tc{width:auto;font-size:12px} #fps{display:none} .pw-title{top:12px;left:14px;font-size:17px;right:14px} .pw-title small{font-size:13px}
+    .pw-help{top:auto;bottom:64px;right:10px;left:10px}
+  }`;
   document.head.appendChild(css);
+  if (LEGER) { const v = document.createElement('div'); v.className = 'pw-vignette'; document.body.appendChild(v); }
+  const tactile = matchMedia('(pointer:coarse)').matches, en = !/^fr/.test(document.documentElement.lang || 'fr');
+  if (tactile && innerHeight > innerWidth * 1.2) {     // téléphone tenu droit : le livre est plus grand en paysage
+    const tip = document.createElement('div'); tip.className = 'pw-tourner';
+    tip.textContent = en ? 'Turn your phone sideways for a bigger book' : 'Tournez le téléphone pour agrandir le livre';
+    document.body.appendChild(tip); setTimeout(() => { tip.style.opacity = 0; setTimeout(() => tip.remove(), 1200); }, 4500);
+  }
   const title = document.createElement('div'); title.className = 'pw-title';
   title.innerHTML = `${cfg.title || ''}<small>${cfg.subtitle || ''}</small>`; document.body.appendChild(title);
   const ui = document.createElement('div'); ui.className = 'pw-ui';
   ui.innerHTML = `<a class="pw-bib" href="../../" title="Retour à la bibliothèque">← Bibliothèque</a><button id="pp">❚❚</button><input id="sc" type="range" min="0" max="${D}" step="0.01" value="0"><span class="pw-tc" id="tc"></span><button id="fb"></button><span id="fps" style="width:54px;color:#999"></span>`;
   document.body.appendChild(ui);
   const help = document.createElement('div'); help.className = 'pw-help';
-  help.innerHTML = '<b>Caméra libre</b><br>glisser : tourner · clic droit : déplacer · molette : zoom<br>Z Q S D / W A S D : se déplacer · R / F : monter / descendre · Maj : vite<br>clic sur un objet : centrer et faire la mise au point<br>Espace : pause · ← → : ±1 s · H : masquer l\'interface<br>C : revenir au film';
+  help.innerHTML = tactile ? (en ? '<b>Free camera</b><br>one finger: turn · two fingers: zoom and move<br>tap an object: centre and focus'
+      : '<b>Caméra libre</b><br>un doigt : tourner · deux doigts : zoomer et déplacer<br>toucher un objet : centrer et faire la mise au point')
+    : '<b>Caméra libre</b><br>glisser : tourner · clic droit : déplacer · molette : zoom<br>Z Q S D / W A S D : se déplacer · R / F : monter / descendre · Maj : vite<br>clic sur un objet : centrer et faire la mise au point<br>Espace : pause · ← → : ±1 s · H : masquer l\'interface<br>C : revenir au film';
   document.body.appendChild(help);
   const $ = id => ui.querySelector('#' + id);
   let t = 0, playing = true, last = performance.now(), frames = 0, fpsT = last, hidden = false;
@@ -1899,7 +2059,7 @@ export function run(cfg) {
   Object.assign(controls, { enabled: false, enableDamping: true, dampingFactor: .08, minDistance: .12, maxDistance: 16, maxPolarAngle: Math.PI * .495, zoomSpeed: .8, screenSpacePanning: false });
   free.controls = controls;
   const setFree = on => {
-    free.on = on; controls.enabled = on; $('fb').textContent = on ? '🎬 Film (C)' : '🎥 Caméra libre (C)';
+    free.on = on; controls.enabled = on; $('fb').textContent = tactile ? (on ? '🎬' : '🎥') : on ? '🎬 Film (C)' : '🎥 Caméra libre (C)'; $('fb').title = on ? 'Film' : en ? 'Free camera' : 'Caméra libre';
     help.style.display = on && !hidden ? 'block' : 'none';
     if (on) { const { q } = camFn(t / SLOW); controls.target.set(...q); controls.update(); }
   };
@@ -1937,12 +2097,28 @@ export function run(cfg) {
     move.normalize().multiplyScalar(dt * clamp(camera.position.distanceTo(controls.target) * .3, .25, 1.6) * (k.has('Shift') ? 3 : 1));
     camera.position.add(move); controls.target.add(move);
   };
+  // léger : 30 images par seconde au plus, et une résolution qui suit la cadence (de 0,55 à 1,25 pixel par point
+  // CSS) : on la baisse si les images arrivent trop lentement, on la remonte quand il y a de la marge
+  let prochaine = 0, ecart = 33, ratio = renderer.getPixelRatio(), aise = 0, bilan = 0;
+  const RMIN = .55, RMAX = Math.min(devicePixelRatio, 1.25);
+  const adapter = (now, dtms) => {
+    ecart += (dtms - ecart) * .1;
+    if (now - bilan < 1000) return; bilan = now;
+    let r = ratio;
+    if (ecart > 44) { r = Math.max(RMIN, ratio * .85); aise = 0; }
+    else if (ecart < 36 && ++aise >= 3) { r = Math.min(RMAX, ratio * 1.1); aise = 0; }
+    if (Math.abs(r - ratio) > .01) { ratio = r; renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); }
+  };
   const loop = now => {
+    if (LEGER) {
+      if (now < prochaine - 4) { requestAnimationFrame(loop); return; }
+      prochaine = Math.max(prochaine + 33.3, now + 25); adapter(now, now - last);
+    }
     const dt = Math.min(.1, (now - last) / 1000); last = now;
     if (free.on) { flyStep(dt); controls.update(); camera.position.y = Math.max(.03, camera.position.y); }
     if (playing) t = mod(t + dt, D);
     renderAt(t);
-    $('sc').value = t; $('tc').textContent = `${t.toFixed(1)} / ${D} s ↻`;
+    $('sc').value = t; $('tc').textContent = tactile ? `${t.toFixed(0)} / ${Math.round(D)} s` : `${t.toFixed(1)} / ${D} s ↻`;
     frames++; if (now - fpsT > 1000) { $('fps').textContent = frames + ' fps'; frames = 0; fpsT = now; }
     requestAnimationFrame(loop);
   };

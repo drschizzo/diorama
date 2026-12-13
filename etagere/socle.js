@@ -7,6 +7,31 @@
 //   mesure() : mémoire de textures, géométries, appels de dessin et images par seconde.
 import * as THREE from 'three';
 
+// ---------------------------------------------------------------- profil de qualité (même règle que le moteur ≥ 1.1.0)
+// « haute » : le rendu de référence ; « legere » : téléphones, tablettes, petites machines (≤ 4 Go ou ≤ 4 cœurs).
+// ?qualite=haute|legere force le choix. En léger : pas de passes d'effets (occlusion, halo), ombres plus petites, ni vernis
+// ni transparence physique, et l'interface tactile.
+export function profilQualite(q = new URLSearchParams(location.search).get('qualite')) {
+  if (q === 'haute' || q === 'legere') return q;
+  const nav = navigator, mem = nav.deviceMemory || 8, coeurs = nav.hardwareConcurrency || 8;
+  const mobile = nav.userAgentData?.mobile || /Android|iPhone|iPod|Mobi/i.test(nav.userAgent);
+  const tablette = nav.maxTouchPoints > 1 && /Macintosh|iPad|Android/i.test(nav.userAgent);
+  return mobile || tablette || mem <= 4 || coeurs <= 4 ? 'legere' : 'haute';
+}
+export const LEGER = profilQualite() === 'legere';
+export const TACTILE = matchMedia('(pointer: coarse)').matches;
+// léger : vernis et transparence physique retirés de tous les matériaux de la scène (la transparence coûte un rendu
+// complet de la scène en plus) ; les objets restent les mêmes
+export function alleger(scene) {
+  if (!LEGER) return;
+  const vus = new Set();
+  scene.traverse(o => { for (const m of [].concat(o.material || [])) {
+    if (!m || vus.has(m)) continue; vus.add(m);
+    if (m.isMeshPhysicalMaterial) { m.clearcoat = 0; m.transmission = 0; m.iridescence = 0; }
+    for (const v of Object.values(m)) if (v?.isTexture && v.anisotropy > 4) v.anisotropy = 4;
+  } });
+}
+
 // ---------------------------------------------------------------- lampes partagées
 export class Lampes {
   // fabrique(i) → un SpotLight réglé (couleur, cône, ombre) ; les lampes sont toujours dans la scène, toujours avec ombre :

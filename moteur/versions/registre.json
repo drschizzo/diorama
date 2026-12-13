@@ -1,11 +1,17 @@
 {
-  "courante": "1.0.0",
+  "courante": "1.1.0",
   "versions": {
     "1.0.0": {
       "sha256": "fd366951766fca7cf90311d7e7b1cac082556cc4b79387a0e0216aeeded9a27d",
       "date": "2026-12-13",
       "note": "moteur commun : livres en plusieurs pages, fiche, export de la couverture",
       "three": "0.187.0"
+    },
+    "1.1.0": {
+      "sha256": "4ad55843230bee422d126339729411cf405378a70f1a23002621d082dcc6a522",
+      "three": "0.187.0",
+      "date": "2026-12-13",
+      "note": "profil léger (téléphones) ; cuisson soudée, impressions libérées après envoi : rendu haute identique"
     }
   }
 }

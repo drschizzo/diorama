@@ -10,7 +10,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { L, t, tr, traduit, textes, nomLangue, traduirePage } from './langues.js';
-import { banc, mesure, Lampes, Flux, liberer } from './socle.js';
+import { banc, mesure, Lampes, Flux, liberer, LEGER, TACTILE, alleger } from './socle.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // les épreuves (fiche.essai : tirages d'essai techniques) ne sont pas rangées sur l'étagère
@@ -378,8 +378,9 @@ function emptyCard(text) {      // petit carton manuscrit posé contre le fond d
 
 // ---------------------------------------------------------------- scène, lumière, rendu
 const cvs = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+// léger (téléphone) : pas de passes d'effets, donc l'anticrénelage natif ; 1,5 pixel par point au plus
+const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: LEGER, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(LEGER ? 1.5 : 2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;   // lampes et meuble fixes : les ombres ne se recalculent que si un livre bouge
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
@@ -387,16 +388,20 @@ const scene = new THREE.Scene();
 { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .22; }   // reflets doux pour le laiton et l'or
 scene.background = new THREE.Color('#070504'); scene.fog = new THREE.Fog('#070504', 14, 30);
 const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .05, 60);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
-const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
-{ const setSize = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }   // occlusion ambiante à demi-résolution : deux fois moins chère, invisible à l'œil gtao.updateGtaoMaterial({ radius: .3, distanceExponent: 1.4, thickness: 1, scale: 1.1, samples: 16 }); composer.addPass(gtao);
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .22, .5, .92); composer.addPass(bloom);
-composer.addPass(new OutputPass());
+const composer = LEGER ? null : new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
+let gtao = null;
+if (composer) {
+  composer.addPass(new RenderPass(scene, camera));
+  gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+  { const setSize = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }   // occlusion ambiante à demi-résolution : deux fois moins chère, invisible à l'œil gtao.updateGtaoMaterial({ radius: .3, distanceExponent: 1.4, thickness: 1, scale: 1.1, samples: 16 }); composer.addPass(gtao);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .22, .5, .92); composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
+const rendre = () => composer ? composer.render() : renderer.render(scene, camera);
 const hemi = new THREE.HemisphereLight('#ffe2bd', '#2a1c12', .5); scene.add(hemi);
 let shelfDim = 1;
 // deux projecteurs à ombre pour tous les rayons : ils suivent la vue (on n'en voit jamais plus d'un et demi à la fois)
-const lampes = new Lampes(scene, 2, () => { const sp = new THREE.SpotLight('#ffcf94', 0, 4.8, 1.15, .9, 1.3); sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -.0004; sp.shadow.radius = 3; return sp; });
+const lampes = new Lampes(scene, 2, () => { const sp = new THREE.SpotLight('#ffcf94', 0, 4.8, 1.15, .9, 1.3); sp.castShadow = true; sp.shadow.mapSize.setScalar(LEGER ? 512 : 1024); sp.shadow.bias = -.0004; sp.shadow.radius = 3; return sp; });
 const focusVue = new THREE.Vector3();
 const fill = new THREE.DirectionalLight('#ffd9a8', .55); fill.position.set(-4, 6, 9); scene.add(fill);
 const lectern = new THREE.SpotLight('#fff0d8', 0, 9, .5, .7, 1.2); scene.add(lectern, lectern.target);    // éclaire le livre qu'on tient
@@ -509,9 +514,11 @@ const view = { y: 0, ty: 0, mx: 0, my: 0, smx: 0, smy: 0, min: 0, max: 0 };
 let hovered = null, chosen = null, opening = null, filtre = { famille: 'tous', q: '', langue: 'toutes' };
 let CAMZ = 8.6;
 function fitCamera() {     // tout le meuble en largeur (avec une marge pour la navigation), un rayon et demi en hauteur
-  const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), wide = innerWidth > 900;
-  const zW = ((IW + .9) / 2) / (tv * camera.aspect) / (wide ? .74 : 1), zH = (PITCH * 1.5 / 2) / tv;
+  const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), wide = innerWidth > 900, droit = camera.aspect < .8;   // droit : téléphone en portrait, le meuble au plus près
+  const zW = ((IW + (droit ? .25 : .9)) / 2) / (tv * camera.aspect) / (wide ? .74 : 1), zH = (PITCH * 1.5 / 2) / tv;
   CAMZ = Math.max(zW, zH) + .4;
+  // en portrait la caméra recule bien plus loin (le meuble doit tenir en largeur) : le brouillard recule d'autant
+  const recul = droit ? Math.max(0, CAMZ - 12) : 0; scene.fog.near = 14 + recul; scene.fog.far = 30 + recul;
 }
 function camTarget() { return new THREE.Vector3(view.smx * .35, view.y, 0); }
 function updateCamera() {
@@ -569,7 +576,7 @@ function openBook(bk) {
 // pose de présentation : le livre tenu devant la caméra, couverture face à nous, dos en haut
 const qPresent = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2));
 function presentPos() {
-  const d = 4.3, vh = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), vw = vh * camera.aspect, wide = innerWidth > 900;
+  const d = 4.3 * Math.max(1, .75 / camera.aspect), vh = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), vw = vh * camera.aspect, wide = innerWidth > 900;
   const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
   const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize(), up = new THREE.Vector3().crossVectors(right, fwd);
   return camera.position.clone().addScaledVector(fwd, d).addScaledVector(right, wide ? -vw * .2 : 0).addScaledVector(up, wide ? -.05 : vh * .2);
@@ -594,7 +601,18 @@ function buildUI(cat) {
   navFams = fams;
   ui.cherche.oninput = () => { filtre.q = ui.cherche.value; const first = books.find(matches); if (first && filtre.q) view.ty = rayons[first.userData.rayon].y; };
 }
+// au doigt : glisser verticalement fait défiler les rayons (un rayon pour ~ un tiers d'écran) ; un glissé n'est pas un choix
+const glisse = { id: null, y0: 0, ty0: 0, bouge: false };
+cvs.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || chosen || opening) return; Object.assign(glisse, { id: e.pointerId, y0: e.clientY, ty0: view.ty, bouge: false }); });
+addEventListener('pointerup', e => { if (e.pointerId === glisse.id) { glisse.id = null; setTimeout(() => { glisse.bouge = false; }, 0); } });
+addEventListener('pointercancel', () => { glisse.id = null; glisse.bouge = false; });
 addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') {
+    if (e.pointerId !== glisse.id) return;
+    const dy = e.clientY - glisse.y0; if (Math.abs(dy) > 10) glisse.bouge = true;
+    if (glisse.bouge) view.ty = clamp(glisse.ty0 + dy * PITCH / (innerHeight * .34), view.min, view.max);
+    return;
+  }
   view.mx = e.clientX / innerWidth - .5; view.my = e.clientY / innerHeight - .5;
   if (chosen || opening) return;
   const bk = e.target === cvs ? pick(e) : null; hovered = bk && matches(bk) ? bk : null; cvs.classList.toggle('main', !!hovered);
@@ -602,7 +620,7 @@ addEventListener('pointermove', e => {
     ui.bulle.style.left = Math.min(innerWidth - 340, e.clientX + 18) + 'px'; ui.bulle.style.top = (e.clientY + 18) + 'px'; ui.bulle.classList.add('visible'); }
   else ui.bulle.classList.remove('visible');
 });
-cvs.addEventListener('click', e => { if (opening) return; const bk = pick(e); if (bk && matches(bk)) choose(bk === chosen ? chosen : bk); else if (chosen) choose(null); });
+cvs.addEventListener('click', e => { if (opening || glisse.bouge) return; const bk = pick(e); if (bk && matches(bk)) choose(bk === chosen ? chosen : bk); else if (chosen) choose(null); });
 addEventListener('wheel', e => { if (chosen || e.target.closest('aside')) return; view.ty = clamp(view.ty - e.deltaY * .004, view.min, view.max); }, { passive: true });
 addEventListener('keydown', e => {
   if (e.target === ui.cherche) { if (e.key === 'Escape') ui.cherche.blur(); return; }
@@ -612,7 +630,7 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowUp') view.ty = clamp(view.ty + PITCH, view.min, view.max);
 });
 document.addEventListener('pointerleave', () => { hovered = null; ui.bulle.classList.remove('visible'); });
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fitCamera(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); redessiner(); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fitCamera(); renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight); redessiner(); });
 addEventListener('pageshow', e => { if (e.persisted) { opening = null; choose(null); ui.noir.classList.add('leve'); ui.msg.textContent = t.chargement; ui.filet.classList.remove('indetermine'); } });   // retour arrière depuis un diorama
 
 // ---------------------------------------------------------------- animation
@@ -665,13 +683,14 @@ function frame(now) {
   for (const f of flames) { const fl = .85 + .15 * Math.sin(now * .013) * Math.sin(now * .0071 + 1); f.flame.scale.set(1, 2.3 * fl, 1); f.light.intensity = .35 * fl; }
   for (let i = 0; i < 3 && aAjuster.length; i++) { const bk = aAjuster.shift(), u = bk.userData, w = voulu(u); if (w !== u.dosSW && w !== 384) { dos(u, u.spineMat, u.b, u.t, w); moving = true; } }
   if (booksMoving) renderer.shadowMap.needsUpdate = true;
-  if (moving || booksMoving || now - lastRender >= IDLE - 2) { composer.render(); lastRender = now; rendus++; }
+  if (moving || booksMoving || now - lastRender >= IDLE - 2) { rendre(); lastRender = now; rendus++; }
   requestAnimationFrame(frame);
 }
 
 // ---------------------------------------------------------------- démarrage
 // Tout se prépare sous l'écran de chargement (animé en CSS, donc fluide même quand le fil principal travaille) :
 // catalogue et couvertures en parallèle, construction, compilation des shaders, une première image ; puis on lève le noir.
+if (TACTILE) document.querySelector('footer[data-t="pied"]')?.setAttribute('data-t', 'piedTactile');
 traduirePage();
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 (async () => {
@@ -685,12 +704,12 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
   performance.mark('etagere:construite');
   ui.msg.textContent = t.preparation; ui.filet.style.setProperty('--p', .8);
   view.max = rayons[0].y; view.min = rayons[S - 1].y; view.y = view.ty = view.max;
-  buildUI(cat); fitCamera(); updateCamera(); lampes.placer(focusVue.set(0, view.y - PITCH * .5, 0));
+  alleger(scene); buildUI(cat); fitCamera(); updateCamera(); lampes.placer(focusVue.set(0, view.y - PITCH * .5, 0));
   await nextFrame();
   // shaders compilés en tâche de fond (KHR_parallel_shader_compile), puis une image complète (passes d'effets comprises)
   try { await renderer.compileAsync(scene, camera); } catch { renderer.compile(scene, camera); }
   performance.mark('etagere:compilee');
-  renderer.shadowMap.needsUpdate = true; composer.render();
+  renderer.shadowMap.needsUpdate = true; rendre();
   ui.filet.style.setProperty('--p', 1);
   await nextFrame();
   last = performance.now(); requestAnimationFrame(frame);
