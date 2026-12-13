@@ -373,6 +373,7 @@ const cvs = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;   // lampes et meuble fixes : les ombres ne se recalculent que si un livre bouge
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
 const scene = new THREE.Scene();
 { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .22; }   // reflets doux pour le laiton et l'or
@@ -380,7 +381,8 @@ scene.background = new THREE.Color('#070504'); scene.fog = new THREE.Fog('#07050
 const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .05, 60);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
-const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight); gtao.updateGtaoMaterial({ radius: .3, distanceExponent: 1.4, thickness: 1, scale: 1.1, samples: 16 }); composer.addPass(gtao);
+const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+{ const setSize = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }   // occlusion ambiante à demi-résolution : deux fois moins chère, invisible à l'œil gtao.updateGtaoMaterial({ radius: .3, distanceExponent: 1.4, thickness: 1, scale: 1.1, samples: 16 }); composer.addPass(gtao);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .22, .5, .92); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const hemi = new THREE.HemisphereLight('#ffe2bd', '#2a1c12', .5); scene.add(hemi);
@@ -550,25 +552,34 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowUp') view.ty = clamp(view.ty + PITCH, view.min, view.max);
 });
 document.addEventListener('pointerleave', () => { hovered = null; ui.bulle.classList.remove('visible'); });
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fitCamera(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fitCamera(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); redessiner(); });
 addEventListener('pageshow', e => { if (e.persisted) { opening = null; choose(null); ui.noir.classList.add('leve'); ui.msg.textContent = t.chargement; ui.filet.classList.remove('indetermine'); } });   // retour arrière depuis un diorama
 
 // ---------------------------------------------------------------- animation
 const tmpQ = new THREE.Quaternion(), qId = new THREE.Quaternion(), qTilt = new THREE.Quaternion();
 let last = performance.now();
+// On ne redessine que si quelque chose bouge (caméra, livre, lumière) ; au repos, 12 images par seconde suffisent à la
+// flamme et au globe (la cadence image par image des dioramas), et le GPU se repose le reste du temps.
+let rendus = 0, lastRender = -1e9, bestShown = -1, choixShown = null; const IDLE = 1000 / 12, EPS = 1e-4;
+const redessiner = () => { lastRender = -1e9; renderer.shadowMap.needsUpdate = true; };
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const k = 1 - Math.exp(-dt * 6);
+  let moving = Math.abs(view.ty - view.y) > EPS || Math.abs(view.mx - view.smx) > EPS || Math.abs(view.my - view.smy) > EPS, booksMoving = false;
   view.y += (view.ty - view.y) * k; view.smx += (view.mx - view.smx) * k * .6; view.smy += (view.my - view.smy) * k * .6;
   updateCamera();
   // rayon actif dans la navigation
   let best = 0; rayons.forEach((r, i) => { if (Math.abs(r.y - view.y) < Math.abs(rayons[best].y - view.y)) best = i; });
-  [...ui.rayons.children].forEach((b, i) => b.classList.toggle('actif', i === best));
+  if (best !== bestShown) { [...ui.rayons.children].forEach((b, i) => b.classList.toggle('actif', i === best)); bestShown = best; }
   for (const bk of books) {
     const u = bk.userData, on = matches(bk), isC = bk === chosen;
     u.hov = (u.hov || 0) + (((bk === hovered && !chosen) ? 1 : 0) - (u.hov || 0)) * k * 1.6;
     u.out = (u.out || 0) + ((isC ? 1 : 0) - (u.out || 0)) * k * .9;
     u.dim = (u.dim ?? 0) + ((on ? 0 : 1) - (u.dim ?? 0)) * k;
+    // livre au repos (même pose qu'à l'image précédente) : rien à recalculer ; le livre tenu suit la caméra
+    const L = u.posee, op0 = opening && opening.bk === bk;
+    if (L && !op0 && !(isC && moving) && Math.abs(L[0] - u.hov) < EPS && Math.abs(L[1] - u.out) < EPS && Math.abs(L[2] - u.dim) < EPS) continue;
+    u.posee = [u.hov, u.out, u.dim]; booksMoving = true;
     // sur le rayon : tiré vers nous au survol, la tête inclinée comme sous le doigt
     const home = u.home.clone(); home.z += u.hov * .16 - u.dim * .1; home.y += u.hov * .015;
     qTilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), u.hov * .07);
@@ -583,13 +594,15 @@ function frame(now) {
     const op = opening && opening.bk === bk ? ease(clamp((now - opening.t0) / 1300)) : 0;
     u.hinge.rotation.y = -2.1 * op;
   }
+  if (Math.abs((chosen ? 5 : 0) - lectern.intensity) > .002 || Math.abs((chosen ? .3 : 1) - shelfDim) > EPS) moving = true;
   lectern.intensity += ((chosen ? 5 : 0) - lectern.intensity) * k;
   shelfDim += ((chosen ? .3 : 1) - shelfDim) * k; for (const sp of shelfSpots) sp.intensity = 16 * shelfDim; hemi.intensity = .5 * (.5 + .5 * shelfDim);
-  document.body.classList.toggle('choix', !!chosen);
+  if (!!chosen !== choixShown) { document.body.classList.toggle('choix', !!chosen); choixShown = !!chosen; }
   if (chosen) { lectern.position.copy(camera.position).add(new THREE.Vector3(-1.2, 1.4, .3)); lectern.target.position.copy(chosen.position); }
   for (const s of spins) s.rotation.y += dt * .08;
   for (const f of flames) { const fl = .85 + .15 * Math.sin(now * .013) * Math.sin(now * .0071 + 1); f.flame.scale.set(1, 2.3 * fl, 1); f.light.intensity = .35 * fl; }
-  composer.render();
+  if (booksMoving) renderer.shadowMap.needsUpdate = true;
+  if (moving || booksMoving || now - lastRender >= IDLE - 2) { composer.render(); lastRender = now; rendus++; }
   requestAnimationFrame(frame);
 }
 
@@ -614,11 +627,11 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
   // shaders compilés en tâche de fond (KHR_parallel_shader_compile), puis une image complète (passes d'effets comprises)
   try { await renderer.compileAsync(scene, camera); } catch { renderer.compile(scene, camera); }
   performance.mark('etagere:compilee');
-  composer.render();
+  renderer.shadowMap.needsUpdate = true; composer.render();
   ui.filet.style.setProperty('--p', 1);
   await nextFrame();
   last = performance.now(); requestAnimationFrame(frame);
   await nextFrame();
   ui.noir.classList.add('leve'); performance.mark('etagere:prete');
-  window.__etagere = { books, rayons, view, choose: id => choose(books.find(b => b.userData.b.id === id) || null) };
+  window.__etagere = { books, rayons, view, renderer, composer, gtao, rendus: () => rendus, choose: id => choose(books.find(b => b.userData.b.id === id) || null) };
 })();
