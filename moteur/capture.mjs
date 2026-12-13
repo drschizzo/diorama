@@ -1,0 +1,158 @@
+// Serveur + rendu hors ligne (Chrome headless, GPU Metal sur macOS), commun à tous les dioramas.
+// À lancer depuis le dossier d'un diorama (dioramas/<nom>/), ou via le raccourci ./diorama à la racine du projet :
+//   ./diorama serve                                          → galerie de tous les dioramas sur http://localhost:8787
+//   ./diorama serve <nom>                                    → lecteur interactif d'un diorama
+//   ./diorama stills <nom> --times 0,6,12 --out frames       → PNG à des instants précis (--cam x,y,z,tx,ty,tz pour forcer la caméra)
+//   ./diorama sheet  <nom> --n 12 --out frames/sheet.png     → planche contact de n images réparties sur la boucle
+//   ./diorama loopcheck <nom>                                → mesure le raccord de boucle (fin → début)
+//   ./diorama audit <nom>                                    → liste les pièces visibles avant que le monde ne se construise
+//   ./diorama zcheck <nom>                                   → faces coplanaires qui se recouvrent (z-fighting)
+//   ./diorama eval <nom> --js 'world.children.length'        → évalue une expression dans la page (débogage ; `world`, `scene` disponibles)
+//   ./diorama camcheck <nom>                                 → caméra : vitesse, allers-retours, durée des plans
+//   ./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4
+// Les chemins --out sont relatifs au dossier du diorama.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+const mode = process.argv[2] || 'serve';
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const W = +arg('w', 1280), H = +arg('h', 720);
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');   // racine du projet (moteur, node_modules, dioramas)
+const sceneDir = process.cwd(), sceneRel = path.relative(root, sceneDir).split(path.sep).join('/');
+const hasScene = fs.existsSync(path.join(sceneDir, 'scene.js')) && !sceneRel.startsWith('..');
+if (mode !== 'serve' && !hasScene) { console.error(`Aucun scene.js dans ${sceneDir} : lance la commande depuis dioramas/<nom>/ (ou ./diorama ${mode} <nom>).`); process.exit(1); }
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.mp4': 'video/mp4', '.css': 'text/css', '.md': 'text/plain; charset=utf-8' };
+const server = http.createServer((req, res) => {
+  if (req.url.split('?')[0] === '/') {   // galerie : un lien par diorama (titre = 1re ligne de scene.js)
+    const items = fs.readdirSync(path.join(root, 'dioramas')).filter(d => fs.existsSync(path.join(root, 'dioramas', d, 'scene.js'))).map(d => {
+      const t = fs.readFileSync(path.join(root, 'dioramas', d, 'scene.js'), 'utf8').split('\n')[0].replace(/^\/\/\s*/, '').replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;');
+      return `<li><a href="dioramas/${encodeURIComponent(d)}/">${d}</a><span>${t}</span></li>`; }).join('');
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end(`<!DOCTYPE html><meta charset="utf-8"><title>Dioramas historiques</title><style>body{background:#0b0a09;color:#e9dfc8;font:17px Georgia,serif;max-width:900px;margin:60px auto;padding:0 20px}h1{font-weight:normal;letter-spacing:.04em}li{list-style:none;margin:18px 0}a{color:#e2b55a;font-size:20px;text-decoration:none;margin-right:14px}span{opacity:.75}</style><h1>Dioramas historiques en papier</h1><ul>${items}</ul>`);
+  }
+  let f = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+  if (f.endsWith('/')) f += 'index.html';
+  if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' });
+  fs.createReadStream(f).pipe(res);
+}).listen(mode === 'serve' ? +arg('port', process.env.PORT || 8787) : 0);
+const port = server.address().port;
+if (mode === 'serve') { console.log(`Diorama : http://localhost:${port}/${hasScene ? sceneRel + '/' : ''}  (Ctrl+C pour arrêter)`); }
+else {
+  const { default: puppeteer } = await import('puppeteer-core');
+  const chrome = arg('chrome', process.env.CHROME || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome'));
+  const browser = await puppeteer.launch({
+    executablePath: chrome, headless: true, protocolTimeout: 600000,
+    args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-gl=angle', '--enable-gpu', '--ignore-gpu-blocklist', `--window-size=${W},${H}`],
+  });
+  const page = await browser.newPage();
+  page.on('console', m => { if (m.type() !== 'debug') console.log('[page]', m.text()); });
+  page.on('pageerror', e => { console.log('[pageerror]', e.message); process.exit(1); });
+  await page.setViewport({ width: Math.min(W, 1920), height: Math.min(H, 1080) });
+  await page.goto(`http://localhost:${port}/${sceneRel}/index.html?capture&w=${W}&h=${H}${arg('cam') ? '&cam=' + arg('cam') : ''}${arg('flags') ? '&' + arg('flags') : ''}`);
+  await page.waitForFunction('window.ready === true', { timeout: 120000 });
+  const D = await page.evaluate('window.DURATION');
+  const grab = (t, fmt = 'image/png', q) => page.evaluate((t, fmt, q) => { window.renderAt(t); window.renderAt(t); return document.querySelector('canvas').toDataURL(fmt, q); }, t, fmt, q);
+  const save = (url, f) => fs.writeFileSync(f, Buffer.from(url.split(',')[1], 'base64'));
+
+  if (mode === 'stills') {
+    const out = arg('out', 'frames'); fs.mkdirSync(out, { recursive: true });
+    for (const t of arg('times', '0').split(',').map(Number)) { save(await grab(t), path.join(out, `t${t.toFixed(2).padStart(6, '0')}.png`)); process.stdout.write(`${t} `); }
+    console.log('→', out);
+  } else if (mode === 'sheet') {
+    const n = +arg('n', 12), cols = +arg('cols', 4), out = arg('out', 'frames/sheet.png');
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    const shots = []; for (let i = 0; i < n; i++) shots.push(await grab(i * D / n, 'image/jpeg', .85));
+    const url = await page.evaluate(async (shots, cols, D) => {
+      const imgs = await Promise.all(shots.map(s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = s; })));
+      const w = 480, h = Math.round(w * imgs[0].height / imgs[0].width), rows = Math.ceil(imgs.length / cols);
+      const c = document.createElement('canvas'); c.width = w * cols; c.height = h * rows; const g = c.getContext('2d');
+      imgs.forEach((im, i) => { const x = i % cols * w, y = Math.floor(i / cols) * h; g.drawImage(im, x, y, w, h); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x, y, 70, 24); g.fillStyle = '#fff'; g.font = '15px system-ui'; g.fillText((i * D / imgs.length).toFixed(1) + ' s', x + 8, y + 17); });
+      return c.toDataURL('image/png');
+    }, shots, cols, D);
+    save(url, out); console.log('→', out);
+  } else if (mode === 'loopcheck') {
+    // compare le saut fin→début au saut entre deux images consécutives ordinaires
+    const fps = +arg('fps', 30);
+    const diff = (a, b) => page.evaluate(async (a, b) => {
+      const load = s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = s; });
+      const [A, B] = await Promise.all([load(a), load(b)]);
+      const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d');
+      g.drawImage(A, 0, 0, 320, 180); const da = g.getImageData(0, 0, 320, 180).data;
+      g.drawImage(B, 0, 0, 320, 180); const db = g.getImageData(0, 0, 320, 180).data;
+      let s = 0; for (let i = 0; i < da.length; i += 4) s += Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]);
+      return s / (da.length / 4) / 3;
+    }, a, b);
+    const seam = await diff(await grab(D - 1 / fps, 'image/png'), await grab(0, 'image/png'));
+    let normal = 0; const probes = [D * .25, D * .5, D * .75];
+    for (const t of probes) normal += await diff(await grab(t, 'image/png'), await grab(t + 1 / fps, 'image/png'));
+    normal /= probes.length;
+    const ratio = seam / Math.max(normal, .01);
+    console.log(`raccord fin→début : ${seam.toFixed(2)}  · écart moyen entre images : ${normal.toFixed(2)}  · ratio ${ratio.toFixed(2)}`);
+    console.log(ratio < 2.5 ? '✔ boucle propre' : '✘ saut visible à la boucle : chercher ce qui ne revient pas à son état initial');
+  } else if (mode === 'audit') {
+    // une pièce en relief visible dès l'ouverture de la double page n'est passée par aucune apparition (life / bâtisseur)
+    const r = await page.evaluate(a => window.auditAppearances(a), arg('at') ? { at: +arg('at') } : {});
+    for (const it of r.items) console.log(`  world.children[${it.worldChild}] ${it.name} ${it.color}  centre ${it.center.join(', ')}  haut ${it.top}  taille ${it.size.join(' × ')}`);
+    console.log(r.count ? `✘ ${r.count} pièce(s) visible(s) à t = ${r.at.toFixed(2)} s, avant la construction : enveloppe-les dans life() ou un bâtisseur` : '✔ aucune apparition prématurée');
+  } else if (mode === 'eval') {
+    console.log(JSON.stringify(await page.evaluate(js => { const { world, scene } = window.__dbg || {}; return eval(js); }, arg('js', '0')), null, 1));
+  } else if (mode === 'zcheck') {
+    const r = await page.evaluate(a => window.auditZFight(a), arg('at') ? { at: +arg('at') } : {});
+    for (const it of r.items.slice(0, 25)) console.log(`  ${it.a}  ↔  ${it.b}   ${it.triangles} recouvrement(s) vers ${it.at.join(', ')}  normale ${it.normal.join(', ')}  écart ${it.gap}`);
+    console.log(r.count ? `✘ ${r.count} paire(s) de pièces coplanaires qui se recouvrent : décale l'une d'au moins son épaisseur + 0,0003` : '✔ aucun z-fighting');
+  } else if (mode === 'camcheck') {
+    // Mesure la caméra en temps RÉEL (lecteur à 30 i/s). Un plan = intervalle entre deux coupes franches.
+    const maxDeg = +arg('maxdeg', 12), maxRel = +arg('maxrel', .3), minShot = +arg('minshot', 2);
+    const fps = 30, n = Math.round(D * fps), SLOW = await page.evaluate('window.SLOW || 1');
+    const cams = await page.evaluate((n, D) => { const r = []; for (let i = 0; i <= n; i++) { const c = window.camAt(i * D / n); r.push([...c.p, ...c.q]); } return r; }, n, D);
+    const dir = c => { const v = [c[3] - c[0], c[4] - c[1], c[5] - c[2]], l = Math.hypot(...v); return [v.map(x => x / l), l]; };
+    const ang = (a, b) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180 / Math.PI;
+    const frames = []; for (let i = 0; i < n; i++) { const [d0, l0] = dir(cams[i]), [d1] = dir(cams[i + 1]);
+      const mv = Math.hypot(cams[i + 1][0] - cams[i][0], cams[i + 1][1] - cams[i][1], cams[i + 1][2] - cams[i][2]);
+      const w = [d0[1] * d1[2] - d0[2] * d1[1], d0[2] * d1[0] - d0[0] * d1[2], d0[0] * d1[1] - d0[1] * d1[0]];
+      frames.push({ t: i / fps, deg: ang(d0, d1) * fps, rel: mv / l0 * fps, w, cut: ang(d0, d1) > 6 || mv / l0 > .15 }); }
+    const starts = await page.evaluate('window.shotStarts');   // run({ shots }) : chaque plan déclaré est jugé seul, même enchaîné
+    if (starts) for (const f of frames) if (starts.some(t0 => t0 > 0 && Math.abs(f.t + 1 / fps - t0) < .5 / fps)) f.cut = true;
+    const shots = []; let cur = { t0: 0, frames: [] };
+    for (const f of frames) { if (f.cut) { shots.push(cur); cur = { t0: f.t + 1 / fps, frames: [] }; } else cur.frames.push(f); }
+    if (shots.length && !frames[n - 1].cut && !frames[0].cut) { shots[0].frames = cur.frames.concat(shots[0].frames); shots[0].t0 = cur.t0; } else shots.push(cur);
+    let bad = 0;
+    for (const s of shots) {
+      if (!s.frames.length) continue;
+      const len = s.frames.length / fps;
+      // vitesses moyennées sur 0,5 s, et allers-retours (la rotation change de sens dans le même plan)
+      const W = 15, sm = []; for (let i = 0; i + W <= s.frames.length; i += 5) { const g = s.frames.slice(i, i + W);
+        sm.push({ t: g[0].t, deg: g.reduce((a, f) => a + f.deg, 0) / W, rel: g.reduce((a, f) => a + f.rel, 0) / W, w: [0, 1, 2].map(k => g.reduce((a, f) => a + f.w[k], 0)) }); }
+      const mdeg = Math.max(0, ...sm.map(x => x.deg)), mrel = Math.max(0, ...sm.map(x => x.rel));
+      let rev = 0, last = null; for (const x of sm) { if (x.deg < 2) continue; if (last && last.w[0] * x.w[0] + last.w[1] * x.w[1] + last.w[2] * x.w[2] < 0) rev++; last = x; }
+      const pb = []; if (mdeg > maxDeg) pb.push(`rotation ${mdeg.toFixed(0)}°/s`); if (mrel > maxRel) pb.push(`déplacement ${mrel.toFixed(2)} × distance/s`);
+      if (rev) pb.push(`${rev} changement(s) de sens`); if (len < minShot - .1 && s.t0 > 0) pb.push(`plan trop court`);
+      if (pb.length) bad++;
+      console.log(`${pb.length ? '✘' : '✔'} plan ${s.t0.toFixed(1)} s (scène ${(s.t0 / SLOW).toFixed(1)})  ${len.toFixed(1)} s  ${pb.join(' · ')}`);
+    }
+    console.log(bad ? `✘ ${bad} plan(s) trop agités : un plan = un seul mouvement lent (run({ shots }))` : `✔ caméra posée : ${shots.length} plans`);
+  } else if (mode === 'video') {
+    const fps = +arg('fps', 30), loops = +arg('loops', 1), out = arg('out', 'film.mp4');
+    const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
+      '-c:v', 'libx264', '-preset', arg('preset', 'slow'), '-crf', arg('crf', '16'), '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+    const N = Math.round(D * fps), t0 = Date.now();
+    for (let i = 0; i < N; i++) {
+      const buf = Buffer.from((await grab(i / fps, 'image/jpeg', .95)).split(',')[1], 'base64');
+      if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
+      if (i % fps === 0) { const el = (Date.now() - t0) / 1000; console.log(`image ${i}/${N}  ${(i / el || 0).toFixed(1)} i/s`); }
+    }
+    ff.stdin.end(); await new Promise(r => ff.on('close', r));
+    if (loops > 1) {   // concatène la boucle sans réencoder
+      const list = path.join(path.dirname(out), '.loops.txt'), tmp = out.replace(/\.mp4$/, '.once.mp4');
+      fs.renameSync(out, tmp); fs.writeFileSync(list, Array(loops).fill(`file '${path.resolve(tmp)}'`).join('\n'));
+      await new Promise(r => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', out], { stdio: 'inherit' }).on('close', r));
+      fs.unlinkSync(list); fs.unlinkSync(tmp);
+    }
+    console.log('→', out, ((Date.now() - t0) / 60000).toFixed(1), 'min');
+  }
+  await browser.close();
+  server.close();
+}

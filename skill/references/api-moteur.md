@@ -1,0 +1,116 @@
+# API du moteur papier (`engine.js`)
+
+`scene.js` importe ce dont il a besoin depuis `../../moteur/engine.js` (le moteur commun, `<projet>/moteur/engine.js`), appelle `timeline(...)`, construit le monde, règle `LOOK`, puis appelle `run({...})` à la fin.
+
+## Temps et boucle
+
+| Fonction | Rôle |
+|---|---|
+| `timeline({ D, slow, cover, flyleaf, spread, build, press, close })` | fenêtres de la boucle, en **temps de scène** (défaut : 36 s, `cover [1,2.4]`, `flyleaf [2.8,3.8]`, `spread [3.9,5.9]`, `build [5.6,14.5]`, `press [27,30]`, `close [32.4,35]`). `slow` (défaut 1,6) : la scène est jouée d'autant plus lentement ; le lecteur, `stills --times` et la vidéo sont en secondes à l'écran (D × slow) |
+| `life(t, a, b)` | **apparition** : 0 → 1 sur [a,b], puis 1. Pendant `press`, tout enfant de `world` est automatiquement porté par la page et aplati au contact ; `userData.onPanel = true` pour une pièce accrochée à la page du ciel, `userData.noFold = true` pour l'exclure |
+| `track([[t, v], ...], ease)` | images-clés d'action (nombre ou tableau), tenues avant et après |
+| `step12(t)` | temps saccadé à 12 poses par seconde à l'écran, quel que soit `slow` |
+| `osc(t, rate, ph)` | sinus d'environ `rate` rad/s, arrondi à un nombre entier de cycles par boucle |
+| `cyc(t, n)` | phase 0..1 de `n` cycles entiers par boucle |
+| `prog`, `smooth`, `easeInOut`, `easeOut`, `spring`, `lerp`, `clamp`, `mod` | interpolation |
+| `seed(n)`, `R(a,b)`, `pick(arr)` | aléatoire déterministe, **à la construction uniquement** |
+| `onUpdate(fn(t))` | fonction appelée à chaque image, `t ∈ [0, D)` ; doit être pure |
+| `dayAmount(t)` | 0 sous le projecteur, 1 en plein jour |
+
+## Pièces de papier
+
+| Fonction | Rôle |
+|---|---|
+| `paperMat(couleur, opts)` | papier à fibres (`MeshPhysicalMaterial`) ; opts : `emissive`, `flatShading`… |
+| `flatPiece(shape, couleur, épaisseur)` | pièce découpée **posée à plat** : forme dans XY, couchée au sol (y devient -z) |
+| `cardPiece(shape, couleur, épaisseur)` | **carte debout** dans le plan XY |
+| `uvScale(k)` | à mettre à 4 à 6 avant de créer de petites pièces (fibres à la bonne taille), puis remettre à 1 |
+| `shapeOf(pts)`, `shapeXZ(pts)`, `rect`, `circle`, `blob`, `symBlob`, `zigzag` | formes |
+| `makeHinge(parent, x, y, z, outX, outZ)` | charnière : le contenu à plat s'étend vers -z, et plier revient à faire `rotation.x` sur le groupe renvoyé. Base de tous les patrons |
+| `shade(hex, k)`, `jitter(hex)` | variations de teinte |
+| `glowMat(couleur)` | matériau de fenêtre ou lanterne, allumé par `LOOK.glow` |
+| `bradMat` | laiton des attaches parisiennes |
+| `G` | hauteur du dessus de la pièce de sol (la page est en y = 0 ; rien ne doit descendre sous 0) |
+
+## Précision et matière
+
+| Fonction | Rôle |
+|---|---|
+| `CUT.amp` | irrégularité de la découpe à la main (1 par défaut, 0 = découpe laser) ; `flatPiece`/`cardPiece` ont un dernier argument `{ cut: false }` pour une forme exacte, `{ torn: true }` pour un bord déchiré |
+| `tornPiece(pts, couleur, épaisseur, { fringe, w })` | papier déchiré posé à plat (pts dans le plan x, z) avec liseré blanc de l'âme du papier |
+| `patches(n, [x0,x1,z0,z1], couleurs, t0, { size, accept })` | collage de pièces déchirées qui casse les grands aplats du sol |
+| `litter(n, zone, t0, { colors, size, accept })` | galets, coquillages, copeaux, débris |
+| `ripples(x, z, longueur, nombre, t0, { color, gap, rot })` | rides de sable, sillons, vaguelettes en bandes fines |
+| `footprints([[x, z], ...], t0, { stride, span })` | traces de pas révélées progressivement |
+| `rod(parent, a, b, r, couleur, { metal })` | tourillon, mât, hauban, rambarde, rayon de roue entre deux points |
+| `curvedCard(w, L, profil(u, v), couleur, { thick, nx, nz, outline })` | carte cintrée : aile cambrée, voile, coque, tuile |
+| `crumpleGeo(v)` | boulette de papier froissé (fumée, nuages bas, rochers, feuillage dense) |
+| `bake(groupe, { skip })` | fusionne les pièces de papier statiques d'un assemblage en un seul objet ; `skip` = sous-groupes animés à exclure. **À appeler sur chaque assemblage statique** |
+
+## Animations de base
+
+| Fonction | Rôle |
+|---|---|
+| `dropIn(obj, t0, dur, hauteur, balancement)` | l'objet tombe comme une feuille |
+| `popUp(obj, t0, dur)` | une carte couchée se redresse avec un rebond |
+
+## Bâtisseurs
+
+| Fonction | Rôle |
+|---|---|
+| `popupBook({ title, subtitle, cloth, gold, paper, ink, ground, emblem, frontispiece, epilogue: { title, text, caption, illustration }, w, l, gutter })` | le livre animé (appeler en premier). `emblem(c, cx, cy, r, col)` dessine l'emblème doré de la couverture, `frontispiece(c, x, y, w, h, ink)` la gravure de la page de titre, `epilogue.illustration(c, x, y, w, h, ink)` celle de l'épilogue (canvas 2D ; par défaut une rose des vents). `epilogue.text` : paragraphes séparés par une ligne vide. `ground` : couleur de l'aquarelle imprimée sur la page du sol |
+| `groundPiece({ pts, color, second: { pts, color }, t0 })` | pièce de sol collée sur la page, et seconde couche déchirée qui se pose à `t0` |
+| `bookAngles(t)`, `BOOK` | angles des couches du livre et ses dimensions (`W`, `L`, `Zg`) |
+| `rule(c, x, y, w, col)`, `compassRose(c, cx, cy, r, col)` | filet à fleuron et rose des vents gravée, pour les dessins du livre |
+| `contourHill(cx, cz, R0, couches, couleurs, t0, { step, stretch })` | colline en courbes de niveau ; alimente `groundAt` |
+| `groundAt(x, z)` | hauteur du sol |
+| `foldedPeak(cx, cz, r, h, n, palette, t0, { skirt, band, snow })` | montagne, pyramide, tente, toit conique : patron en étoile qui tombe et se ferme |
+| `foldHouse({ x, z, w, d, h, rh, wall, roof, rot, t0, door, round, chimney, shingles, planks })` | maison à charnières → `{ g, chimneyTop() }` |
+| `popTree(x, z, 'pine'/'round'/'palm'/'cypress', t0, { h, colors })` | arbre à cartes encastrées |
+| `grassTuft(x, z, t0, { color, h, w })` | touffe d'herbe, roseaux, oyats |
+| `field(x, z, w, d, rot, couleur, couleurRangs, t0)` | champ dont les rangs poussent |
+| `ribbon(points, { width(u), color, t0, t1, waves, flow, thick })` | rivière, mer, route ou rail qui se déroule → `{ curve, pts, dist(x,z), top }` |
+| `skyTheatre({ t0, sky[], skyGlow, ranges[], rangeH, sun: { color, rays, pos }, clouds, cloudCol })` | ciel imprimé sur la page debout (`sky` du haut vers l'horizon), lointains en cartes, soleil dans une fente et nuages sur languettes (`sun: { color, rays: null }` donne une lune). Appeler après `popupBook` |
+| `paperSmoke(getPos(t), { t0, count, rise, size, color, cycles, drift, on(t) })` | fumée, vapeur, poussière en disques de papier |
+| `paperFlag(x, z, t0, { colors, vertical, w, h, pole, cycles, dir })` | drapeau ou manche à air |
+| `origamiBird(couleur, échelle)` | grue en origami → `{ g, flap(t, ph, rate) }` (avant = +x) |
+| `paperBoat(couleur, échelle)` | bateau plié |
+| `scatter(n, [x0,x1,z0,z1], fn(x,z,i), { minDist, accept, density, pad })` | éparpillement qui respecte `blockers` |
+| `blockers` | ajouter `{ x, z, r }` pour réserver une zone |
+| `crater(cx, cz, r, t0, { cols, floor, layers, step, rim, ejecta })` | cratère en anneaux de carton empilés, fond déchiré plus sombre, éjectas ; se pose au-dessus de ce qu'il recouvre (construire les collines avant) |
+| `paperGlobe(r, draw(ctx, w, h), { gores, rows })` | globe en fuseaux de papier (planète, ballon) ; `draw` peint la carte équirectangulaire |
+| `hangOnSky(g, z, { w, h, color })` | accroche une pièce à la page du ciel par une languette (astre, étoile, vaisseau) |
+| `foilMat(couleur, { metal, rough })` | papier métallisé (feuille d'or, aluminium) ; `bake(g, { metal: true })` pour un assemblage de feuilles |
+| `skyTheatre({ ..., stars: n, washes: false })` | ciel nocturne étoilé imprimé |
+
+## Pantins (attaches parisiennes)
+
+```js
+const p = puppet({ body, body2, legs, skin, hair, shirt, tie, buttons, shoes, mustache, hatBand, dress: true, belt, beard, cockade,
+                   hat: 'cap'|'top'|'tricorne'|'bicorne'|'kepi'|'bonnet'|'helmet'|'turban', hatColor, scale }, 'person'|'dog'|'horse'|'astronaut');
+// 'astronaut' : scaphandre, sac dorsal, casque { visor: 'up'|'down' }, { camera: true } pour un appareil photo
+actor(p, [[0, [x, z]], [18, [x2, z2]], ...], t0, {
+  face: t => [x, z],               // point regardé à l'arrêt
+  pose: (t, auto) => 'cheer',      // walk | run | idle | cheer | push | point | wave | sit | lope | hop | salute | photo | carry | reach | climb
+});
+posePuppet(p, t, 'idle');          // pour un pantin placé à la main (sur un véhicule, couché…)
+p.arms[1].add(objet);              // accessoire dans la main avant (main en (0, -.046) du bras)
+```
+
+Un pantin vit dans le plan XY et son avant est +x. Pour le coucher : `p.g.rotation.z = -Math.PI / 2`. Pour le mettre sur un véhicule : l'ajouter au groupe du véhicule.
+
+## Lumière, rendu, lecteur
+
+- `LOOK = { key, keyDir, hemi, rim, bg, keyI, hemiI, rimI, glow, spotI }` à régler dans `scene.js` ; `run({ look: t => ({ ...surcharges }) })` pour une lumière qui évolue.
+- `lights.key / hemi / rim / spot`, `bloom`, `bokeh`, `finish` sont exportés pour un réglage fin.
+- `run({ title, subtitle, shots: [{ t: [a, b], from: [[x,y,z], [tx,ty,tz]], to: [...], ease }, ...], look, aperture })` : **découpage en plans** (temps de scène). Coupe franche entre deux plans, enchaînement si `from` reprend le `to` précédent ; le dernier plan finit là où le premier commence. `ease` par défaut : `smooth` ; `x => x` pour un travelling à vitesse constante.
+- `camera: [[t, [x,y,z], [tx,ty,tz]], ...]` (à la place de `shots`) : ancienne caméra en spline fermée, à éviter (elle virevolte).
+- Contrôles automatiques : `./diorama zcheck <nom>` (`window.auditZFight()` : faces coplanaires qui se recouvrent, `userData.noZCheck` pour exclure) et `./diorama camcheck <nom>` (vitesse et sens de la caméra, durée des plans ; seuils `--maxdeg 12 --maxrel .3 --minshot 2`).
+- Paramètres d'URL : `?t=6` (image figée), `?cam=x,y,z,tx,ty,tz`, `?nobokeh`, `?nobloom`, `?nogtao`.
+- Lecteur : Espace (pause), barre de défilement, ←/→ ±1 s (Maj ±5 s), C (caméra libre : orbite, molette, ZQSD/WASD, R/F, clic pour la mise au point), H (masquer l'interface).
+
+## Briques ajoutées au fil des dioramas
+
+- `liveRope(parent, { r, color, segs })` → `{ mesh, set(a, b) }` : corde, suspente ou amarre tendue entre deux points recalculés à chaque image (montgolfière).
+- `barnAnimal(kind, { scale })` avec `kind` = `'sheep' | 'rooster' | 'duck'` → `{ g, body, legs, wing, head, s }` : animaux de basse-cour construits comme les pantins (avant = +x).
+- Options de `puppet` pour le XVIIIᵉ siècle : `sash` (grand cordon en écharpe), `lace` (jabot), `pouf` / `poufRibbon` / `plume` (coiffure haute poudrée), `queue` (catogan).

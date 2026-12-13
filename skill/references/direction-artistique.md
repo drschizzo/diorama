@@ -1,0 +1,79 @@
+# Direction artistique — monde de papier
+
+Référence : un court métrage en stop-motion de papier découpé, filmé en macro sur une table d'atelier, avec un budget énorme. Le spectateur doit pouvoir dire, pour chaque objet, comment il a été découpé, plié et collé.
+
+## Les quatre actes de la boucle
+
+1. **Le livre** (≈ 0–6 s) : un livre toilé, fermé, repose sur une table de feutre sombre sous un projecteur ; titre, filets et emblème dorés en relief. La couverture bascule en arrière (papier de garde imprimé), la page de titre tourne (gravure du lieu), puis la double page se dresse à 90° : la page du ciel debout, la page du sol à plat avec la pièce de sol déjà collée. Soleil et nuages sortent de la page du ciel sur leurs languettes, avec un rebond de carton.
+2. **La fabrication** (≈ 6–15 s) : une seconde couche de sol se pose. Puis, en cascade et en décalé :
+   - les couches de collines tombent ;
+   - les patrons de montagnes tombent en fleur et se referment ;
+   - la mer se déroule avec son rouleau ;
+   - les lointains se dressent devant le ciel, le soleil monte dans sa fente ;
+   - les maisons se plient mur par mur, puis le toit, puis la cheminée ;
+   - les arbres et les herbes se dressent ;
+   - le héros s'assemble ;
+   - les pantins se lèvent.
+   Rien n'apparaît par fondu ou par grossissement magique : tout tombe, se plie, se déroule ou se redresse.
+3. **L'événement** (≈ 15–27 s) : l'action historique, en temps saccadé à 12 i/s, avec ses micro-événements.
+4. **La page se tourne** (≈ 27–36 s) : la fermeture n'est **pas** la symétrie de l'ouverture. La page du sol se relève contre le ciel, en portant le décor : chaque pièce se couche vers l'avant et s'aplatit au moment exact où la page la touche, d'abord près de la reliure, puis vers le bord. La lumière du jour baisse. Au verso apparaît l'**épilogue** (texte justifié, gravure et sa légende, « FIN »), lu sous le projecteur. Puis la couverture revient d'un seul geste, ramasse la page de titre et toutes les pages, et le livre se referme, cadré comme à t = 0. Automatique si tout passe par `life` et vit dans `world`.
+
+## Précision et matière (ce qui sépare le stop-motion de la démo 3D)
+
+- **Bords** : tout contour est découpé à la main (légère ondulation) et biseauté ; la tranche, plus claire, accroche la lumière rasante. Les sols, berges, nuages bas et collages sont en **papier déchiré** avec un liseré blanc fibreux.
+- **Grain** : le papier montre ses fibres à deux échelles et une marbrure de teinte ; ne pas le recouvrir d'aplats unis.
+- **Densité** : à toute distance, l'œil doit trouver du détail. Au loin, des silhouettes et des touffes ; à mi-distance, des rides, des traces et des galets ; au premier plan, des pièces de 2 à 5 mm (rivets, boutons, nervures, haubans).
+- **Construction visible** : montrer comment c'est assemblé (attaches parisiennes, tourillons, languettes, cales sous les rails, haubans tendus, cerclages). Un sujet sans structure apparente paraît synthétique.
+- **Fumée, vapeur, poussière** : boulettes de papier de soie froissé (`paperSmoke`), jamais des disques plats.
+- **Personnages** : visage de profil complet, vêtements en couches, accessoires d'époque, mains et chaussures.
+
+## Composition
+
+- Un **héros** lisible (navire, machine, monument, cortège), un **chœur** de pantins qui réagissent, et des **micro-événements** répartis sur toute la page pour récompenser la caméra libre.
+- Du relief partout : collines en couches, dunes, berges, rampes. Une ligne d'horizon interne (chaîne, colline, rempart) structure le fond, puis le ciel de théâtre prend le relais.
+- Densité de détails décroissante du centre vers les bords. Laisse des zones calmes.
+- La page imprimée du livre reste visible en bordure, et le ciel est imprimé sur la page debout : c'est la signature « tout sort de ce livre ». Hors du livre, la table et le noir.
+
+## Échelle (identique à paper-world)
+
+- Page de sol 12,4 × 9 (reliure en z = −4,6) ; le décor tient dans un ovale d'environ 9 × 6,3. Pantin ≈ 0,15 (1 unité ≈ 12 m). Maison 0,3 × 0,3 × 0,22. Arbre 0,3 à 0,6.
+- Épaisseurs : sol 0,014, couches de colline 0,045, murs 0,011, cartes debout 0,006, pantins 0,0045. Aucune pièce plus fine que 0,002.
+
+## Palette
+
+- Les pages sont crème (`BOOK.paper`) : tout ce qui est construit doit **contraster** avec elles. La toile de la couverture (`cloth`) prend une teinte sombre et sobre (bleu nuit, bordeaux, vert bouteille), l'or reste discret. Des papiers de couleurs franches et un peu désaturées, comme du papier Canson de couleur.
+- La pièce de sol a une couleur nette (vert prairie, olive, ocre, gris ardoise). Sa seconde couche est un ton voisin plus clair.
+- 4 ou 5 familles de teintes tirées du lieu, plus 1 ou 2 accents saturés réservés au héros et aux uniformes (rouge brique, bleu roi, jaune d'or).
+- Ciel : dégradé franc (bleu profond en haut, horizon clair), soleil orange ou lune pâle en carte découpée.
+- Vérification : si une planche contact paraît sépia ou monochrome, la palette est ratée.
+
+## Lumière
+
+- Livre fermé et épilogue : un projecteur seul, fond noir ; le projecteur suit ce qu'on lit (couverture, double page, épilogue).
+- Phase monde : une lumière principale rasante (élévation 35 à 50°) pour des ombres longues qui révèlent couches et tranches ; une hémisphérique ; un contre-jour froid ; fond brun très sombre.
+- `look(t)` peut faire varier l'heure pendant l'événement (aube, crépuscule, nuit avec fenêtres `glow`), à condition de revenir à l'état de départ avant que la page se tourne.
+- Les fenêtres émissives (`LOOK.glow`) sont plus belles au crépuscule ou à la nuit. En plein jour, reste sous 0,4.
+
+## Caméra
+
+Pense en **monteur de cinéma**, pas en drone. Le film est un **découpage en plans** (`run({ shots })`) :
+`{ t: [a, b], from: [pos, cible], to: [pos, cible], ease }`. Entre deux plans, une **coupe franche** ; un plan dont `from` reprend le `to` précédent s'enchaîne sans coupe (l'ouverture du livre, le recul final).
+
+- **Un plan = une idée = un seul mouvement lent** : plan fixe qui respire, lente avancée, travelling latéral, panoramique, grue. Jamais de rotation autour du sujet suivie d'un retour, jamais deux mouvements dans un plan.
+- **Durée** : 2 à 8 s à l'écran. Le plan commence avant le geste qu'il montre et finit après (un pantin entre dans le champ, fait son geste, on coupe).
+- **Amplitude** : sur un plan, la caméra se déplace de 10 à 30 % de sa distance au sujet, et la cible bouge à peine. Au-delà de 12°/s de rotation, l'image « virevolte ».
+- **Grammaire** : alterne les grosseurs (plan d'ensemble → plan moyen → gros plan au ras du papier) et les axes (contrechamp, profil). Un travelling qui accompagne un véhicule ou un pantin utilise `ease: x => x` et la même vitesse que lui.
+- Livre fermé : plongée assez haute pour lire le titre (y ≈ 10). Couverture : recul (elle se dresse à 9 de haut). Page de titre puis double page : un seul mouvement de recul. Construction : un ou deux plans moyens, lents, sur ce qui se monte.
+- Pendant l'événement, au moins deux plans **au ras du papier** (0,1 à 0,6 au-dessus du sol), un travelling latéral qui accompagne l'action et un contrechamp.
+- Page qui se tourne : un plan de profil (x ≈ 10) pour voir le décor se coucher, puis un plan frontal sur l'épilogue (texte lisible), puis un recul continu pendant que la couverture revient, jusqu'au livre fermé cadré comme à t = 0.
+- La cible de chaque plan est le sujet : le bokeh fait la mise au point dessus.
+- `./diorama camcheck <nom>` juge chaque plan (vitesse, changements de sens, durée) ; vérifie aussi un `stills` au début, au milieu et à la fin de chaque plan : le sujet doit y être.
+
+## Animation
+
+- **Tempo** : le moteur joue la scène `TL.slow = 1,6` fois plus lentement (36 s de scène → 57,6 s). Un geste lisible dure au moins une seconde à l'écran, et on laisse une respiration (0,5 s) entre deux actions importantes. Plutôt que de tasser, retire un micro-événement.
+
+- **Gestes** (membres des pantins, battements d'ailes, vagues, drapeaux, flammes) en temps saccadé (`step12`). **Trajectoires** (un pantin qui traverse la plage, un véhicule, un avion), caméra, lumière et dépliages en temps continu : un objet que la caméra suit et qui avance par paliers de 1/12 s paraît saccadé et buggé, pas stop-motion. Ce contraste donne l'aspect stop-motion haut de gamme.
+- Les apparitions utilisent `spring` (rebond de carton), les chutes `dropIn` (balancement de feuille morte), les pliages `easeInOut`.
+- Décale tout : aucune pièce ne démarre en même temps que sa voisine (0,05 à 0,15 s d'écart).
+- Les foules ne sont jamais synchrones : phases (`ph`), départs et vitesses différents.

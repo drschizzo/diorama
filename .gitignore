@@ -1,0 +1,5 @@
+node_modules/
+.DS_Store
+*.mp4
+# rendus de relecture, régénérables avec ./diorama stills|sheet
+frames/

@@ -1,0 +1,151 @@
+---
+name: diorama-historique
+description: Crée un mini-diorama animé en boucle d'un événement historique, entièrement construit en papier procédural avec Three.js — un livre animé (pop-up) s'ouvre dans le noir, le monde se lève du pli et l'événement s'y joue, puis la page se relève en pressant le décor, l'épilogue apparaît et le livre se referme. Lisible dans une page web avec un lecteur (lecture, pause, défilement) et une caméra libre pour inspecter la maquette. Propose une liste d'événements au choix (ou accepte celui de l'utilisateur), documente l'événement, met en scène des micro-événements, rend des images pour se relire et corrige les moments faibles. À utiliser quand l'utilisateur demande un diorama, une maquette animée, une scène historique miniature, un monde en papier, une reconstitution animée en boucle, ou tape /diorama-historique.
+---
+
+# Diorama historique en papier
+
+Le résultat attendu : un court film en boucle (36 s de scène, **environ 58 s à l'écran** : le moteur joue la scène `TL.slow = 1,6` fois plus lentement) qui ressemble à un **stop-motion en papier découpé hors de prix, fait à la main**. C'est un **livre animé** : un livre toilé, fermé, repose sur une table sous un projecteur, titre et date frappés à l'or. La couverture bascule en arrière (papier de garde imprimé), la page de titre tourne (gravure du lieu), puis la double page se dresse à 90° : la page du ciel debout, la page du sol à plat, et le monde **se lève du pli puis se construit physiquement**. Des patrons se plient en bâtiments et en montagnes, des collines s'empilent en couches de carton, des rubans se déroulent en rivières, soleil et nuages sortent de la page du ciel sur leurs languettes, des arbres à cartes encastrées se dressent, des pantins à attaches parisiennes se lèvent. L'événement historique se joue en miniature. Puis **la page du sol se relève contre le ciel** : chaque pièce se couche et s'aplatit au moment où la page la touche. Au verso apparaît **l'épilogue** (texte et gravure : ce qui s'est passé ensuite), puis la couverture revient d'un seul geste en ramassant toutes les pages. Livre fermé : la dernière image rejoint la première, et la fin n'est pas un rembobinage de l'ouverture.
+
+Chaque objet doit garder sa construction en papier : fibres, couches superposées, bords pliés, épaisseur visible (tranche plus claire), vraies ombres de papier. Jamais d'aplats vectoriels, jamais de matière autre que papier, carton, attaches en laiton et fils.
+
+## Le projet
+
+Tout vit dans un seul projet, `~/Documents/Dev/Claude/diorama-historique/` (noté `<projet>` ci-dessous) ; cette skill en est le dossier `skill/` (lien symbolique depuis `~/.claude/skills/diorama-historique`) :
+
+```
+<projet>/
+  diorama                 raccourci : ./diorama <commande> [nom] [options]
+  moteur/engine.js        le moteur papier, commun à tous les dioramas
+  moteur/capture.mjs      serveur, galerie, rendu, contrôles (stills, sheet, loopcheck, audit, zcheck, camcheck, video)
+  dioramas/<nom>/         un diorama = index.html + scene.js + frames/
+  skill/                  cette skill (SKILL.md, references/, template/)
+  reference/paper-world/  la référence de qualité
+  node_modules/           three + puppeteer-core, installés une fois à la racine
+```
+
+La référence de qualité est `<projet>/reference/paper-world/` : son film `paper_world_4k60_share.mp4` et son `main.js`. Le moteur en reprend les techniques. Les dioramas déjà faits (`./diorama liste`) sont aussi de bons modèles de `scene.js`.
+
+## Niveau de détail exigé
+
+Le film doit ressembler à un stop-motion artisanal hors de prix, **jamais à une démo 3D low poly**. En pratique :
+- **Aucune grande surface vide** : le sol est un collage de pièces déchirées de teintes voisines (`patches`), avec des rides (`ripples`), des traces de pas (`footprints`), des galets et débris (`litter`), et une végétation dense en touffes multi-couches.
+- **Chaque objet est une maquette, pas une primitive** : pas de boîte nue ni de cylindre nu pour un sujet important. Un avion, un bateau, une locomotive ou un monument se construit pièce par pièce : longerons et montants en tourillons (`rod`), surfaces cambrées (`curvedCard`), nervures, haubans, rivets, lisses, planches avec veinage, cerclages.
+- **Le héros doit tenir un gros plan à 0,3 de distance** : compte une centaine de pièces au minimum.
+- **Les pantins ont un visage** (œil, oreille, joue, bouche, sourcil), des vêtements en couches (revers, plastron, boutons, ourlets), des chaussures et des mains. Ils sont habillés selon l'époque.
+- **Les bords trahissent le papier** : découpe à la main légèrement irrégulière et biseau qui accroche la lumière (automatiques), papier déchiré avec liseré blanc (`tornPiece`) pour les sols, les berges et les collages.
+- **Le livre est un objet précieux** : toile tissée, titre et filets dorés en relief, tranches de pages, dos arrondi, pages imprimées à l'encre sur papier à fibres. Écris ses textes avec soin (titre, sous-titre, épilogue juste et sourcé) et dessine ses gravures (`emblem`, `frontispiece`, `epilogue.illustration`).
+- **Performance** : cuis (`bake`) tout assemblage statique pour garder plus de 40 i/s. Les bâtisseurs du moteur le font déjà. Fais-le aussi pour tes propres assemblages (le héros, ses sous-ensembles, les décors). Vise moins de 1 200 objets au total.
+- Vérifie au moins trois **gros plans** (`--cam` à 0,3–0,6 du sujet) : c'est là que la précision se juge.
+
+## Pile technique (ne pas en changer)
+
+- **Three.js** (module ES, importmap vers `node_modules`), `MeshPhysicalMaterial` avec textures de papier procédurales (fibres, grain, normal map), ombres PCF 4096, post-production GTAO + bloom léger + bokeh + vignette et grain.
+- **`renderAt(t)` pur et déterministe**, `t` modulo la durée : la capture image par image et la boucle parfaite en dépendent.
+- **puppeteer-core + Chrome** pour se relire (planches contact, raccord de boucle) et exporter, **ffmpeg** pour l'encodage.
+
+Le moteur est écrit : `<projet>/moteur/engine.js`, partagé par tous les dioramas. Pour chaque événement on écrit **uniquement `scene.js`**. S'il manque une brique générique (un nouveau type de patron, de pantin, d'animal, de mécanisme), ajoute-la à `moteur/engine.js` sous la forme d'une fonction réutilisable et exportée : elle profitera aux dioramas suivants. Le moteur étant commun, **n'y fais que des ajouts** (nouvelles fonctions, nouvelles options à valeur par défaut neutre) ; si tu dois changer un comportement existant, vérifie ensuite les autres dioramas (`./diorama sheet <nom>` et `loopcheck` pour chacun). Un diorama qui dépend d'une ancienne version du moteur la garde dans son dossier (ex. `dioramas/expo-1889/engine-ancien.js`).
+
+## Déroulé
+
+### 1. Choisir l'événement
+
+Si l'utilisateur n'a pas déjà nommé un événement, propose-lui une liste avec `AskUserQuestion` (il peut toujours répondre « Autre » pour proposer le sien). Lis `references/evenements.md` : il contient le catalogue et, pour chaque entrée, ce qui se construit en papier et les micro-événements. Présente **4 options variées** (époques, continents, tonalités), avec une phrase qui donne envie pour chacune. Change de sélection d'une conversation à l'autre ; le reste du catalogue peut être cité en une ligne dans ton message.
+
+Si l'utilisateur propose un autre événement : vérifie qu'il tient dans un lieu et un moment lisibles à petite échelle. S'il est trop vaste (« la Seconde Guerre mondiale »), propose un instant précis (« Omaha Beach, 6 h 30 »). Pour les événements tragiques, garde un ton de reconstitution de musée : aucune violence graphique, la tension passe par la mise en scène.
+
+### 2. Se documenter et écrire le synopsis
+
+Rassemble ce qui rend la scène juste : topographie, heure et météo, bâtiments, véhicules, costumes et couleurs d'uniformes, nombre de personnes, déroulé minute par minute. Fais une vraie recherche web (pas seulement de mémoire) et privilégie les récits contemporains de l'événement et les sources de musées ou d'archives ; ne présente pas un détail inventé comme historique.
+
+**Iconographie (obligatoire)** : cherche aussi des images de référence et **regarde-les** (navigateur intégré ou Chrome : ouvre l'image, capture d'écran) : gravures et estampes d'époque, tableaux, photographies, plans, objets conservés. Les collections en ligne sont de bonnes sources (Smithsonian, Met, Gallica/BnF, Science Museum, Château de Versailles, Library of Congress, Wikimedia Commons). Pour chaque image, note ce qu'elle établit (disposition des lieux, silhouette des bâtiments, forme des machines, gréement, costumes, densité de la foule, gestes) et ce qui relève de la liberté de l'artiste : deux tirages coloriés d'une même estampe peuvent avoir des couleurs différentes, donc en cas de désaccord les textes priment sur le coloriage. Cite ces références dans l'en-tête de `scene.js` et dans le résumé final, et traduis en maquette au moins deux ou trois détails qu'on ne trouve que dans l'image.
+
+Écris en tête de `scene.js` un **synopsis de boucle** daté à la seconde (voir l'exemple fourni) :
+- la chronologie du livre `timeline({ D, cover, flyleaf, spread, build, press, close })` (les valeurs par défaut conviennent presque toujours) ;
+- les textes du livre : titre et sous-titre de la couverture, et un **épilogue** de trois courts paragraphes (ce qui s'est passé juste après, un chiffre, un détail humain) avec la légende de sa gravure ;
+- **ce qui se construit, dans quel ordre et comment** (quel élément tombe, se plie, se déroule, se dresse) : la construction est un spectacle à part entière ;
+- l'action historique dans la fenêtre entre `build` et `press` ;
+- 5 à 10 **micro-événements** : animaux, passants, fumée, oiseaux en origami, un détail drôle ou touchant ;
+- un **découpage en plans** (12 à 20 plans, `run({ shots })`) : pour chaque plan, ce qu'il montre et son unique mouvement (voir « Caméra » dans `references/direction-artistique.md`).
+
+### 3. Créer le projet
+
+```bash
+cd ~/Documents/Dev/Claude/diorama-historique && ./diorama nouveau <nom>     # ex. titanic-1912 : <lieu-ou-sujet>-<année>
+```
+
+Cela crée `dioramas/<nom>/` avec `index.html` et `scene.js` (l'exemple des frères Wright, à remplacer entièrement) et installe les dépendances à la racine si besoin. `scene.js` importe le moteur depuis `../../moteur/engine.js`. Lis `references/api-moteur.md` et garde l'exemple sous les yeux comme modèle avant de le réécrire.
+
+### 4. Construire la scène
+
+Lis `references/direction-artistique.md` avant de commencer. Ordre conseillé, avec une planche contact entre chaque étape :
+1. `popupBook({ title, subtitle, cloth, gold, ground, emblem, frontispiece, epilogue })`, puis `groundPiece` (contour du sol collé sur la page et sa deuxième couche). Le monde doit tenir dans la page : x ∈ [−6,2 ; 6,2], z ∈ [−4,6 ; 4,4], la reliure est en z = −4,6.
+2. Relief et eau : `contourHill`, `foldedPeak`, `ribbon` (rivière, mer, route).
+3. `skyTheatre` : ciel imprimé sur la page debout, lointains en cartes qui se dressent, soleil ou lune dans une fente, nuages sur languettes.
+4. Architecture : `foldHouse` pour le bâti courant ; pour un monument (pyramide, tour, cathédrale, navire, machine), construis un **patron sur mesure** avec `makeHinge` + `flatPiece` / `cardPiece`, qui se plie à l'écran.
+5. Végétation et détails : `popTree`, `grassTuft`, `field`, clôtures, caisses, barques.
+6. Le « héros » de l'événement, construit pièce par pièce, avec des pièces qui tombent, se dressent et se déplient en décalé.
+7. Les pantins (`puppet` + `actor`) en costumes d'époque, et la chronologie de l'action.
+8. Les micro-événements, puis la lumière (`LOOK`, `look(t)`) et la caméra.
+
+Toute apparition passe par `life(t, a, b)`, directement ou via les bâtisseurs. Tout objet doit être ajouté à `world` (pas à `scene`) : c'est ce qui le fait porter et replier par la page à la fin.
+
+### 5. Se relire et améliorer les moments faibles (obligatoire)
+
+```bash
+./diorama sheet <nom> --n 16 --out frames/sheet.png     # planche contact sur toute la boucle
+./diorama stills <nom> --times 16.6,21 --out frames      # images pleine résolution
+./diorama loopcheck <nom>                                # raccord fin → début
+./diorama audit <nom>                                    # pièces visibles avant la construction
+./diorama zcheck <nom>                                   # faces coplanaires qui se recouvrent (z-fighting)
+./diorama camcheck <nom>                                 # caméra : vitesse, allers-retours, durée de chaque plan
+```
+
+Ces commandes se lancent depuis la racine du projet ; les chemins `--out` sont relatifs au dossier du diorama. Depuis `dioramas/<nom>/`, `node ../../moteur/capture.mjs <commande> [options]` fait la même chose.
+
+Les instants passés à `stills --times` sont des **secondes à l'écran** (temps de la scène × `TL.slow`) ; les dates de `scene.js` sont en temps de scène.
+
+Regarde **toutes** les images avec l'outil de lecture, et compare-les mentalement aux images de paper-world. Pour chaque image, demande-toi :
+- La construction en papier se voit-elle (tranches, couches, plis, ombres) ?
+- Comprend-on ce qui se passe ?
+- Le sujet est-il net et bien cadré ?
+- Y a-t-il un objet visible alors qu'il n'est pas encore construit, une pièce qui traverse une autre ou la caméra, un pantin qui flotte ?
+- La palette est-elle trop uniforme ? (Tout beige, c'est raté : il faut des papiers de couleurs franches qui contrastent avec la page crème du livre.)
+- Le ciel est-il lisible, sans ombres sales sur la toile ?
+- Y a-t-il une zone vide ou un plan ennuyeux ?
+- Le rythme laisse-t-il le temps de regarder ? Chaque geste important (un pas, un drapeau qui se déroule, un pliage) doit durer au moins une seconde à l'écran, et le plan qui le montre commencer avant lui et finir après.
+
+Identifie **les deux ou trois moments les plus faibles**, corrige-les, re-rends. Fais au moins trois passes. `loopcheck` doit afficher « ✔ boucle propre », `audit` « ✔ aucune apparition prématurée », `zcheck` « ✔ aucun z-fighting » et `camcheck` « ✔ caméra posée ».
+
+Pour cadrer précisément un plan : `./diorama stills <nom> --times 6 --cam x,y,z,tx,ty,tz`. Fais au moins trois gros plans au ras du papier (héros, pantins, sol) en 1920×1080. Si une surface paraît lisse ou vide, ou si un objet ressemble à une primitive 3D, enrichis-le avant de continuer.
+
+### 6. Livrer
+
+- Lance le lecteur : `./diorama serve <nom>` (ou `./diorama serve` pour la galerie de tous les dioramas), ou une config `.claude/launch.json` avec `preview_start` dans l'app. Vérifie la lecture, la caméra libre et la console.
+- Si l'utilisateur le veut : `./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4` (prévoir quelques minutes ; en 4K, beaucoup plus).
+- Résume : l'événement, ce que montre la boucle, les micro-événements à repérer en caméra libre, les commandes, et ce qui reste imparfait.
+
+## Règles de boucle
+
+- Tout ce qui apparaît utilise `life(t, a, b)` (ou un bâtisseur qui l'utilise) et vit dans `world`. `run()` enveloppe chaque enfant de `world` : pendant `press`, il est porté par la page qui se relève, couché vers l'avant s'il est haut, puis aplati dès que la page du ciel l'atteindrait (sa hauteur reste sous s·tan(angle libre), s = distance à la reliure). Cela vaut pour n'importe quel décor : rien n'a besoin d'être « remis en place » à la main, et aucune pièce ne traverse une page.
+- Les états de l'action (avion qui vole, foule qui court) se décrivent avec `track` ou des fonctions de `t`. Ils peuvent finir n'importe où sur la page, mais l'action doit être retombée (objets posés, pas en l'air) avant `press`.
+- Une pièce accrochée à la page du ciel (astre, nuage, oiseau suspendu) porte `userData.onPanel = true` : elle suit la page et y rentre quand le livre se ferme. `userData.noFold = true` exclut un objet du repli (rare).
+- Les mouvements continus (hélices, vagues, drapeaux, oiseaux, fumée, respiration du papier) utilisent `osc`, `cyc` ou un nombre entier de tours. Jamais de `Math.sin(t * k)` brut, qui casserait le raccord.
+- Pas d'état accumulé d'une image à l'autre, pas de `Math.random()` à l'exécution : `R()` seulement pendant la construction.
+
+## Pièges connus
+
+- **Échelle** (comme paper-world) : page de sol de 12,4 × 9 (le décor tient dans un ovale d'environ 9 × 6,3), pantin ≈ 0,15 de haut (1 unité ≈ 12 m), maison ≈ 0,3. Compresse les grands monuments, mais garde-les cohérents avec les pantins voisins.
+- Les objets qui ne sont pas construits par un bâtisseur doivent être cachés tant que `life` vaut 0, sinon ils apparaissent dans le livre à peine ouvert (vérifie les images à 2 et 4 s). Piège typique : dans un groupe, seul un sous-ensemble passe par `dropIn` (la cabine) et ses voisins posés à la main (le plancher, un phare) restent visibles et flottent au-dessus de la page ouverte. Donne une apparition au **groupe entier** (`onUpdate(t => g.visible = life(t, a, b) > 0)`). `./diorama audit <nom>` simule la fin de l'ouverture et liste chaque pièce en relief déjà visible (`world.children[i]`, couleur, centre, hauteur) ; le lecteur affiche le même avertissement dans la console. `userData.noAudit = true` exclut une pièce volontairement présente d'emblée.
+- **Rien sous la page** (y < 0) : une pièce qui descend sous le sol dépasse sous la page quand elle se relève (liseré au verso de l'épilogue). Garde le soleil assez bas (`pos[1]` ≈ 2,3) pour qu'il soit dans le champ.
+- **Interpénétrations** : regarde image par image (`stills` tous les 0,3 s) l'ouverture de la double page, la chute des premières pièces, puis le pressage vu de profil (`--cam 10.5,3,-1,0,1.4,-2.6`). Une pièce qui pivote doit monter d'au moins son rayon × sin(angle) ; une pièce qui tombe en se balançant ne doit pas s'incliner plus que sa hauteur restante ne le permet (`dropIn` le fait déjà). Les couches du livre tournent toutes autour du même axe de reliure, à distance fixe : leurs angles doivent rester ordonnés (couverture ≥ page de garde ≥ ciel ≥ sol), c'est ce que garantit `bookAngles`.
+- **Z-fighting** (deux papiers à la même hauteur qui scintillent) : ne pose jamais deux pièces fines qui se chevauchent au même niveau. Tout décor posé à plat qui doit en recevoir d'autres s'enregistre comme couche du sol (`hillLayers`, comme le font `contourHill` et `patches`), et ce qui vient ensuite se pose à `groundAt(x, z) + ≥ 0,0003`. Une bande ou un décor ne chevauche pas une marche de colline (`ripples` raccourcit ses rides). Vérifie une vue plongeante lointaine et un plan rasant : c'est là que ça scintille.
+  - Pour un patchwork ou un empilement de pièces fines dans un même groupe (feuille d'or, rapiéçage, bandes, étiquettes), **chaque pièce a sa propre couche** : `y = base + k × (épaisseur + 0,0004)`, avec k le rang de la pièce. Jamais `k % 3` ni un décalage plus petit que l'épaisseur : deux pièces finissent dans le même plan.
+  - Un bâtisseur qui se pose sur le sol (`crater`, `patches`) lit `groundAt` au moment de son appel : construis les collines **avant** ce qui peut les chevaucher, ou écarte-les.
+  - `./diorama zcheck <nom>` trouve ces cas au niveau des triangles, même dans les assemblages cuits (`bake`), et ignore ce qu'une couche supérieure cache. Une pièce volontairement superposée peut porter `userData.noZCheck = true`.
+- **Flashs** : un élément « provisoire » (trou noir, ombre, cache) qui reste affiché une image de trop recouvre ce qui se pose dessous. Conditionne sa visibilité à la position réelle de la pièce (hauteur), pas à une date, et vérifie les images tous les 0,05 s autour de chaque atterrissage.
+- `popupBook` doit être appelé avant toute pièce (il fixe la taille des pages), et `skyTheatre` après lui (il réimprime le ciel).
+- Un objet sous un pantin ou au-dessus d'une colline doit utiliser `groundAt(x, z)`.
+- **Caméra qui virevolte** : une spline à 15–20 clés rapprochées tourne sans arrêt dans tous les sens, ce qui donne un film nerveux et illisible. Utilise `run({ shots })` : des plans séparés par des coupes franches, chacun un seul mouvement lent. `camcheck` refuse plus de 12°/s de rotation, plus de 0,3 × la distance au sujet par seconde de déplacement, tout changement de sens dans un plan et les plans de moins de 2 s à l'écran. `camera: [...]` (spline) reste possible pour des cas particuliers, mais doit passer le même contrôle. Pendant l'ouverture, la couverture se dresse à 9 de haut : prends du recul.
+- **Tempo** : un synopsis écrit « à la seconde » sur 36 s paraît toujours pressé à l'écran. Garde `TL.slow` à 1,6 (jamais sous 1,4) plutôt que de tasser l'action ; `step12` reste à 12 poses par seconde réelle quel que soit le tempo.
+- Pas de `PCFSoftShadowMap` (supprimé dans cette version de Three.js).

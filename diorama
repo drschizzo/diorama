@@ -1,0 +1,24 @@
+#!/bin/sh
+# Raccourci : ./diorama <commande> [nom] [options]
+#   ./diorama liste                     → dioramas du projet
+#   ./diorama nouveau <nom>             → crée dioramas/<nom>/ depuis skill/template
+#   ./diorama serve [nom]               → galerie, ou lecteur d'un diorama
+#   ./diorama stills|sheet|loopcheck|audit|zcheck|camcheck|eval|video <nom> [options]   (voir moteur/capture.mjs)
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+cmd=${1:-serve}; [ $# -gt 0 ] && shift
+case "$cmd" in
+  liste|list) ls "$here/dioramas"; exit 0 ;;
+  nouveau|new)
+    [ -n "$1" ] || { echo "usage : ./diorama nouveau <nom>"; exit 1; }
+    [ -e "$here/dioramas/$1" ] && { echo "dioramas/$1 existe déjà"; exit 1; }
+    cp -R "$here/skill/template" "$here/dioramas/$1"; mkdir -p "$here/dioramas/$1/frames"
+    [ -d "$here/node_modules" ] || (cd "$here" && npm install)
+    echo "→ dioramas/$1 (scene.js à réécrire)"; exit 0 ;;
+esac
+if [ -n "$1" ] && [ "${1#-}" = "$1" ]; then
+  [ -d "$here/dioramas/$1" ] || { echo "diorama inconnu : $1 (./diorama liste)"; exit 1; }
+  cd "$here/dioramas/$1"; shift
+elif [ "$cmd" = serve ]; then cd "$here"
+fi
+exec node "$here/moteur/capture.mjs" "$cmd" "$@"
