@@ -34,6 +34,7 @@ import {
   group, onUpdate, dropIn, blockers, popupBook, groundPiece, contourHill, groundAt, crater, scatter, BOOK,
   skyTheatre, hangOnSky, paperGlobe, bake, patches, footprints, rod, curvedCard, tornPiece, litter, crumpleGeo, makeHinge, puppet, posePuppet, run,
 } from '../../moteur/engine.js';
+import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 
 timeline({ D: 36, slow: 1.6 });   // 36 s de scène jouées en 57,6 s
 seed(19690721);
@@ -107,8 +108,8 @@ function emblemEagle(c, cx, cy, r, col) {            // médaillon : l'aigle se 
   c.restore();
 }
 popupBook({
-  title: 'Premier pas sur la Lune', subtitle: 'Mer de la Tranquillité — 21 juillet 1969',
-  cloth: '#1c2740', gold: '#d6b05a', ground: '#7d7972', emblem: emblemEagle, frontispiece: engraveMoon,
+  title: meta.titre, subtitle: meta.sousTitre,
+  cloth: meta.livre.toile, gold: meta.livre.or, ground: '#7d7972', emblem: emblemEagle, frontispiece: engraveMoon,
   epilogue: {
     title: 'Épilogue',
     text: `Neil Armstrong pose le pied sur la Lune le 21 juillet 1969 à 2 h 56, temps universel ; Buzz Aldrin le rejoint dix-neuf minutes plus tard. Leur sortie dure deux heures et demie : ils rapportent 21,5 kilogrammes de roches et de poussière.
@@ -615,7 +616,7 @@ Object.assign(LOOK, { key: '#fff4e2', keyDir: [9.5, 4.2, 2.6], hemi: '#a9b4c6', 
 
 // ---------------------------------------------------------------- caméra
 run({
-  title: 'Premier pas sur la Lune', subtitle: 'Mer de la Tranquillité — 21 juillet 1969',
+  title: meta.titre, subtitle: meta.sousTitre,
   // découpage en plans lents (temps de la scène ; le film est joué 1,6 fois plus lentement, voir timeline)
   shots: [
     // le livre : un seul mouvement continu, du livre fermé à la double page ouverte

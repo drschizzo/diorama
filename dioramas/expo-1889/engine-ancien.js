@@ -520,6 +520,7 @@ function clothMat(design) {
   // reflet métallique dès que la couverture est vue de loin ou en biais), l'or reste satiné plutôt que miroir
   orm.c.filter = 'blur(1.6px)'; bump.c.filter = 'blur(3px)';
   if (design) { coverDesign(col.c, col.w, col.h, 'color'); coverDesign(orm.c, orm.w, orm.h, 'orm'); coverDesign(bump.c, bump.w, bump.h, 'bump'); }
+  if (design) BOOK.coverCanvases = { couleur: col.cv, or: orm.cv, relief: bump.cv };   // exportés pour l'étagère (window.exportCover)
   const tex = cv => { const t = new THREE.CanvasTexture(cv); t.anisotropy = 16; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; return t; };
   const map = canvasTex(col.cv); map.anisotropy = 16;
   return new THREE.MeshPhysicalMaterial({ map, roughnessMap: tex(orm.cv), metalnessMap: tex(orm.cv), roughness: 1, metalness: 1, bumpMap: tex(bump.cv), bumpScale: 1.2,
@@ -1474,6 +1475,12 @@ export function run(cfg) {
     return { at, count: out.length, items: out };
   }
   window.auditAppearances = auditAppearances;
+  // couverture à plat, pour l'étagère : couleur, masque d'or (G = rugosité, B = métal) et relief, réduits à w pixels de large
+  window.exportCover = (w = 1024) => Object.fromEntries(Object.entries(BOOK.coverCanvases || {}).map(([k, cv]) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * cv.height / cv.width);
+    c.getContext('2d').drawImage(cv, 0, 0, c.width, c.height);
+    return [k, c.toDataURL(k === 'couleur' ? 'image/jpeg' : 'image/png', .9)];
+  }));
   window.renderAt = renderAt; window.DURATION = D; window.camAt = t => camFn(t); window.ready = true;
   if (!CAPTURE) setTimeout(() => {
     const r = auditAppearances(); renderAt(0);
@@ -1488,6 +1495,7 @@ export function run(cfg) {
   css.textContent = `
   .pw-ui{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;padding:10px 16px;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#eee;font:13px system-ui;opacity:.3;transition:opacity .3s}
   .pw-ui:hover{opacity:1} .pw-ui button{background:rgba(255,255,255,.06);border:1px solid #777;color:#eee;border-radius:5px;cursor:pointer;padding:3px 10px;font:inherit}
+  .pw-bib{color:#e3c48a;text-decoration:none;font:italic 14px Georgia,serif;white-space:nowrap;padding-right:6px} .pw-bib:hover{color:#f6dfa6}
   .pw-ui input{flex:1;accent-color:#e3c48a} .pw-tc{width:96px;text-align:right;font-variant-numeric:tabular-nums}
   .pw-title{position:fixed;top:18px;left:22px;color:#f3e7cf;font:600 22px Georgia,serif;text-shadow:0 2px 8px #000;pointer-events:none;transition:opacity .6s}
   .pw-title small{display:block;font:italic 15px Georgia,serif;opacity:.8;margin-top:3px}
@@ -1497,7 +1505,7 @@ export function run(cfg) {
   const title = document.createElement('div'); title.className = 'pw-title';
   title.innerHTML = `${cfg.title || ''}<small>${cfg.subtitle || ''}</small>`; document.body.appendChild(title);
   const ui = document.createElement('div'); ui.className = 'pw-ui';
-  ui.innerHTML = `<button id="pp">❚❚</button><input id="sc" type="range" min="0" max="${D}" step="0.01" value="0"><span class="pw-tc" id="tc"></span><button id="fb"></button><span id="fps" style="width:54px;color:#999"></span>`;
+  ui.innerHTML = `<a class="pw-bib" href="../../" title="Retour à la bibliothèque">← Bibliothèque</a><button id="pp">❚❚</button><input id="sc" type="range" min="0" max="${D}" step="0.01" value="0"><span class="pw-tc" id="tc"></span><button id="fb"></button><span id="fps" style="width:54px;color:#999"></span>`;
   document.body.appendChild(ui);
   const help = document.createElement('div'); help.className = 'pw-help';
   help.innerHTML = '<b>Caméra libre</b><br>glisser : tourner · clic droit : déplacer · molette : zoom<br>Z Q S D / W A S D : se déplacer · R / F : monter / descendre · Maj : vite<br>clic sur un objet : centrer et faire la mise au point<br>Espace : pause · ← → : ±1 s · H : masquer l\'interface<br>C : revenir au film';

@@ -131,6 +131,7 @@ Un pantin vit dans le plan XY et son avant est +x. Pour le coucher : `p.g.rotati
 - Contrôles automatiques : `./diorama zcheck <nom>` (`window.auditZFight()` : faces coplanaires qui se recouvrent, `userData.noZCheck` pour exclure) et `./diorama camcheck <nom>` (vitesse et sens de la caméra, durée des plans ; seuils `--maxdeg 12 --maxrel .3 --minshot 2`).
 - Paramètres d'URL : `?t=6` (image figée), `?cam=x,y,z,tx,ty,tz`, `?nobokeh`, `?nobloom`, `?nogtao`.
 - Lecteur : Espace (pause), barre de défilement, ←/→ ±1 s (Maj ±5 s), C (caméra libre : orbite, molette, ZQSD/WASD, R/F, clic pour la mise au point), H (masquer l'interface).
+- Bibliothèque : `window.exportCover(w)` rend la couverture imprimée à plat (`{ couleur, or, relief }` en data-URL, w pixels de large) ; `./diorama vignettes` s'en sert. Le lecteur affiche un lien « ← Bibliothèque » vers la page d'entrée. Titre, sous-titre et couleurs viennent de la fiche `diorama.json` (`meta.titre`, `meta.sousTitre`, `meta.livre.toile`, `meta.livre.or`).
 
 ## Briques ajoutées au fil des dioramas
 

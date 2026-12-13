@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schema/diorama.schema.json",
+  "id": "essai-trois-pages",
+  "titre": "Une journée au village",
+  "sousTitre": "Livre d’essai en trois doubles pages",
+  "famille": "fiction",
+  "date": "une journée",
+  "annee": null,
+  "lieu": "un village imaginaire",
+  "resume": "Essai technique du livre en plusieurs doubles pages : le village au matin, la forêt l'après-midi, le lac à la nuit tombée. Chaque page se construit, se presse puis bascule derrière la reliure.",
+  "auteur": "drschizzo",
+  "licence": "CC-BY-SA-4.0",
+  "langue": "fr",
+  "livre": {
+    "toile": "#5a2f3a",
+    "or": "#d8b25c"
+  },
+  "affiche": {
+    "t": 68
+  },
+  "tags": [
+    "essai",
+    "plusieurs pages"
+  ],
+  "essai": true
+}

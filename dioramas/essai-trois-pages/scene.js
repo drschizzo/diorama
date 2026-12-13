@@ -13,13 +13,14 @@ import {
   THREE, TL, timeline, seed, R, symBlob, blob, popupBook, page, groundPiece, contourHill, foldHouse, popTree, grassTuft,
   scatter, ribbon, skyTheatre, patches, blockers, run,
 } from '../../moteur/engine.js';
+import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 
 timeline({ pages: [22, 20, 20] });
 seed(7);
 
 popupBook({
-  title: 'Une journée au village', subtitle: 'Livre d’essai en trois doubles pages',
-  cloth: '#5a2f3a', gold: '#d8b25c', ground: '#c9c48e',
+  title: meta.titre, subtitle: meta.sousTitre,
+  cloth: meta.livre.toile, gold: meta.livre.or, ground: '#c9c48e',
   fin: {
     title: 'Fin',
     text: `La nuit est tombée sur le lac. Au village, les fenêtres s'éteignent une à une.
@@ -82,7 +83,7 @@ const pageShots = (P, first) => [
   { t: [P.press[0] - .5, P.press[1] + .3], from: [[10.2, 3.2, .6], [-.4, 1.3, -2.6]], to: [[10.6, 3.4, .1], [-.4, 1.5, -2.8]] },
 ];
 run({
-  title: 'Une journée au village', subtitle: 'essai : trois doubles pages',
+  title: meta.titre, subtitle: meta.sousTitre,
   look: t => t > P3.open[0] ? { glow: 1.2, key: '#b9c4ff', keyI: 2.4, hemi: '#6f7fb8', hemiI: .25 } : {},
   shots: [
     { t: [0, 1.0], from: CLOSED, to: [[0.6, 10.5, 9.5], [0, 0, -.25]], ease: x => x },

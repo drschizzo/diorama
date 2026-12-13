@@ -9,9 +9,12 @@ Trois familles de sujets : **événements** historiques, **lieux** emblématique
 ```
 diorama                 raccourci : ./diorama <commande> [nom] [options]
 moteur/engine.js        moteur papier commun
-moteur/capture.mjs      serveur + galerie, rendu et contrôles (Chrome headless via puppeteer-core)
+moteur/capture.mjs      serveur, rendu et contrôles (Chrome headless via puppeteer-core)
+moteur/catalogue.mjs    lit et valide les fiches diorama.json, construit le catalogue
+index.html, etagere/    la bibliothèque : page d'entrée en Three.js
+schema/                 diorama.schema.json, le format des fiches
 moteur/montage.sh       planche d'un dossier de PNG (ffmpeg)
-dioramas/<nom>/         index.html + scene.js + frames/
+dioramas/<nom>/         index.html + scene.js + diorama.json + apercu/ + frames/
 skill/                  skill Claude « diorama » (lien : ~/.claude/skills/diorama)
 reference/paper-world/  la référence de qualité (film 4K + main.js)
 ```
@@ -20,7 +23,7 @@ reference/paper-world/  la référence de qualité (film 4K + main.js)
 
 ```bash
 npm install
-./diorama serve                 # galerie sur http://localhost:8787
+./diorama serve                 # la bibliothèque sur http://localhost:8787
 ./diorama serve apollo-11       # un diorama
 ```
 
@@ -33,13 +36,26 @@ npm install
 ./diorama stills <nom> --times 6,12 --out frames [--cam x,y,z,tx,ty,tz]
 ./diorama loopcheck|audit|zcheck|camcheck <nom>
 ./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4
+./diorama vignettes [nom]                        # aperçus pour la bibliothèque (sans nom : tous)
+./diorama catalogue                              # valide les fiches, écrit catalogue.json
 ```
+
+## La bibliothèque
+
+`./diorama serve` ouvre la page d'entrée : une bibliothèque en noyer, un rayon par famille (événements, lieux, fictions, atelier). Chaque livre y est construit à partir de sa **fiche** `dioramas/<nom>/diorama.json` (titre, sous-titre, famille, date, résumé, auteur, licence, couleurs du livre, instant de l'affiche, sources ; format dans `schema/diorama.schema.json`). La même fiche fournit à `scene.js` son titre et ses couleurs : rien n'est écrit deux fois.
+
+- Le dos du livre (toile, nerfs, pièce de titre, lettres dorées) est dessiné par la page ; son épaisseur suit le nombre de doubles pages.
+- La couverture est celle que le moteur imprime, exportée par `./diorama vignettes` dans `apercu/` (`couverture.jpg`, `couverture-or.png`, `couverture-relief.png`), avec l'affiche (`affiche.jpg`) et la durée mesurée (`infos.json`).
+- Le serveur sert `/catalogue.json`, reconstruit à chaque demande ; `./diorama catalogue` l'écrit en fichier (pour un hébergement statique) et refuse les fiches invalides.
+- La page ne lit que des fiches et des images, jamais le code d'un diorama.
+
+Survol : le livre sort du rayon. Clic : il vient devant soi, couverture visible, avec sa fiche ; « Ouvrir le livre » (ou Entrée) l'ouvre et enchaîne sur le diorama, dont le lecteur offre un lien « ← Bibliothèque ». Filtres par famille, recherche plein texte, molette ou flèches pour changer de rayon.
 
 Les chemins `--out` sont relatifs au dossier du diorama.
 
 ## Dioramas
 
-| dossier | événement |
+| dossier | sujet |
 |---|---|
 | `apollo-11` | Premier pas sur la Lune, 21 juillet 1969 |
 | `expo-1889` | Exposition universelle de Paris, 1889 (moteur figé : `engine-ancien.js`) |

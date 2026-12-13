@@ -67,6 +67,7 @@ import {
   ribbon, skyTheatre, paperSmoke, bake, rod, tornPiece, litter, makeHinge, origamiBird, puppet, actor, posePuppet, run, TEX,
   rule, crumpleGeo, liveRope, barnAnimal,
 } from '../../moteur/engine.js';
+import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 
 timeline({ D: 36 });
 seed(17830919);
@@ -151,8 +152,8 @@ function engraveLanding(c, x, y, w, h, ink) {          // la montgolfière posé
   c.restore();
 }
 popupBook({
-  title: 'La Montgolfière de Versailles', subtitle: 'Versailles — 19 septembre 1783, une heure de l’après-midi',
-  cloth: '#22335a', gold: '#d8b25c', ground: '#cfc39a', emblem: emblemBalloon, frontispiece: engravePlan,
+  title: meta.titre, subtitle: meta.sousTitre,
+  cloth: meta.livre.toile, gold: meta.livre.or, ground: '#cfc39a', emblem: emblemBalloon, frontispiece: engravePlan,
   epilogue: {
     title: 'Épilogue',
     text: `Huit minutes après le troisième coup de boîte, le Réveillon se pose dans le bois de Vaucresson, au carrefour Maréchal, à environ trois kilomètres et demi du château. Deux déchirures au sommet de l’enveloppe ont écourté le vol, monté à quelque cinq cents mètres.
@@ -916,7 +917,7 @@ Object.assign(LOOK, { key: '#fff1da', keyDir: [-4.5, 9.0, 5.5], hemi: '#d6e2f0',
 // ================================================================ caméra
 const CAM_OPEN = [[0.6, 10.6, 9.4], [0, 0, -.2]];
 run({
-  title: 'La Montgolfière de Versailles', subtitle: 'Versailles — 19 septembre 1783, une heure de l’après-midi',
+  title: meta.titre, subtitle: meta.sousTitre,
   shots: [
     { t: [0, 1.0], from: CAM_OPEN, to: [[0.6, 10.5, 9.5], [0, 0, -.25]], ease: x => x },
     { t: [1.0, 3.2], from: [[0.6, 10.5, 9.5], [0, 0, -.25]], to: [[0.9, 8.8, 12.2], [0, .9, -.9]] },

@@ -39,8 +39,11 @@ Tout vit dans un seul projet, `~/Documents/Dev/Claude/diorama/` (noté `<projet>
 <projet>/
   diorama                 raccourci : ./diorama <commande> [nom] [options]
   moteur/engine.js        le moteur papier, commun à tous les dioramas
-  moteur/capture.mjs      serveur, galerie, rendu, contrôles (stills, sheet, loopcheck, audit, zcheck, camcheck, video)
-  dioramas/<nom>/         un diorama = index.html + scene.js + frames/
+  moteur/capture.mjs      serveur, rendu, contrôles (stills, sheet, loopcheck, audit, zcheck, camcheck, video, vignettes, catalogue)
+  moteur/catalogue.mjs    lit et valide les fiches, construit le catalogue
+  index.html, etagere/    la bibliothèque : page d'entrée qui range tous les dioramas comme des livres
+  schema/                 diorama.schema.json, le format des fiches
+  dioramas/<nom>/         un diorama = index.html + scene.js + diorama.json (fiche) + apercu/ + frames/
   skill/                  cette skill (SKILL.md, references/, template/)
   reference/paper-world/  la référence de qualité
   node_modules/           three + puppeteer-core, installés une fois à la racine
@@ -103,7 +106,18 @@ Rassemble ce qui rend la scène juste. Fais une vraie recherche web (pas seuleme
 cd ~/Documents/Dev/Claude/diorama && ./diorama nouveau <nom>     # ex. titanic-1912, mont-saint-michel, petit-chaperon-rouge
 ```
 
-Cela crée `dioramas/<nom>/` avec `index.html` et `scene.js` (l'exemple des frères Wright, à remplacer entièrement) et installe les dépendances à la racine si besoin. `scene.js` importe le moteur depuis `../../moteur/engine.js`. Lis `references/api-moteur.md` et garde l'exemple sous les yeux comme modèle avant de le réécrire.
+Cela crée `dioramas/<nom>/` avec `index.html`, `scene.js` (l'exemple des frères Wright, à remplacer entièrement) et `diorama.json`, la fiche du diorama et installe les dépendances à la racine si besoin. `scene.js` importe le moteur depuis `../../moteur/engine.js`. Lis `references/api-moteur.md` et garde l'exemple sous les yeux comme modèle avant de le réécrire.
+
+### La fiche `diorama.json`
+
+Chaque diorama a une fiche (format : `<projet>/schema/diorama.schema.json`). C'est elle qui porte le titre, le sous-titre et les couleurs du livre : `scene.js` la lit (`import meta from './diorama.json' with { type: 'json' }`) et passe `meta.titre`, `meta.sousTitre`, `meta.livre.toile`, `meta.livre.or` à `popupBook` et à `run`. Ne les écris jamais en dur dans `scene.js`. La bibliothèque lit la même fiche pour dessiner le dos du livre et sa fiche de présentation. Remplis-la entièrement dès l'étape 3 :
+- `id` = nom du dossier ; `titre` (60 caractères au plus, frappé sur la couverture et le dos) ; `sousTitre` (lieu et date, ou accroche) ;
+- `famille` : `evenement`, `lieu` ou `fiction` (c'est le rayon de la bibliothèque) ; `date` (lisible) et `annee` (entier, négatif avant notre ère, `null` pour une fiction hors du temps : sert au tri) ; `lieu` ;
+- `resume` : deux ou trois phrases sur ce que montre le livre, au présent ;
+- `auteur`, `licence` (SPDX, par défaut `CC-BY-SA-4.0`), `langue` ;
+- `livre` : `toile` et `or` (couleurs `#rrggbb`) ;
+- `affiche.t` : l'instant **à l'écran** (secondes, temps du lecteur, ralenti compris) le plus parlant, quand le décor est construit et l'action en cours, pour l'image d'aperçu ;
+- `tags`, `sources` (les références consultées) ; `essai: true` pour un diorama technique (rangé au rayon « Atelier »).
 
 ### 4. Construire la scène
 
@@ -152,7 +166,8 @@ Pour cadrer précisément un plan : `./diorama stills <nom> --times 6 --cam x,y,
 
 ### 6. Livrer
 
-- Lance le lecteur : `./diorama serve <nom>` (ou `./diorama serve` pour la galerie de tous les dioramas), ou une config `.claude/launch.json` avec `preview_start` dans l'app. Vérifie la lecture, la caméra libre et la console.
+- Lance le lecteur : `./diorama serve <nom>` (ou `./diorama serve` pour la bibliothèque de tous les dioramas), ou une config `.claude/launch.json` avec `preview_start` dans l'app. Vérifie la lecture, la caméra libre et la console.
+- Range le livre dans la bibliothèque : `./diorama vignettes <nom>` (écrit `apercu/` : la couverture à plat et l'affiche à `affiche.t`) puis `./diorama catalogue` (valide toutes les fiches). Regarde `apercu/affiche.jpg` : si l'image n'est pas parlante, change `affiche.t` et relance.
 - Si l'utilisateur le veut : `./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4` (prévoir quelques minutes ; en 4K, beaucoup plus).
 - Résume : le sujet, ce que montre la boucle, les micro-événements à repérer en caméra libre, les commandes, et ce qui reste imparfait.
 

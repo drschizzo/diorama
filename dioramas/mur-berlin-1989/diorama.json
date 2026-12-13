@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schema/diorama.schema.json",
+  "id": "mur-berlin-1989",
+  "titre": "La chute du mur de Berlin",
+  "sousTitre": "Porte de Brandebourg — nuit du 9 au 10 novembre 1989",
+  "famille": "evenement",
+  "date": "9-10 novembre 1989",
+  "annee": 1989,
+  "lieu": "Porte de Brandebourg, Berlin",
+  "resume": "La nuit où le Mur s'ouvre : il tombe dalle par dalle sur la page, puis la foule y grimpe, danse sur son dessus plat et le taille au marteau. Trabant qui klaxonnent, projecteurs, champagne, et le quadrige qui regarde vers l'est.",
+  "auteur": "drschizzo",
+  "licence": "CC-BY-SA-4.0",
+  "langue": "fr",
+  "livre": {
+    "toile": "#33373f",
+    "or": "#d6b25e"
+  },
+  "affiche": {
+    "t": 32
+  },
+  "tags": [
+    "guerre froide",
+    "Berlin",
+    "XXe siècle"
+  ],
+  "sources": [
+    "Bundesregierung, « The Day the Berlin Wall fell »",
+    "Stiftung Berliner Mauer",
+    "Wikimedia Commons, photographies de la porte de Brandebourg (1989)"
+  ]
+}

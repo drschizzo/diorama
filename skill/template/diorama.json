@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schema/diorama.schema.json",
+  "id": "premier-vol-1903",
+  "titre": "Premier vol motorisé",
+  "sousTitre": "Kill Devil Hills, Caroline du Nord — 17 décembre 1903",
+  "famille": "evenement",
+  "date": "17 décembre 1903",
+  "annee": 1903,
+  "lieu": "Kill Devil Hills, Caroline du Nord",
+  "resume": "EXEMPLE À REMPLACER. Sur les dunes de Kill Devil Hills, le Flyer s'assemble nervure par nervure, roule sur son rail et s'envole douze secondes sous les yeux des sauveteurs, pendant que Daniels presse la poire de l'appareil photographique.",
+  "auteur": "",
+  "licence": "CC-BY-SA-4.0",
+  "langue": "fr",
+  "livre": {
+    "toile": "#2c3d4f",
+    "or": "#d8b25c"
+  },
+  "affiche": {
+    "t": 30
+  },
+  "tags": [],
+  "sources": []
+}

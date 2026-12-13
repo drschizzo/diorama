@@ -52,6 +52,7 @@ import {
   ribbon, skyTheatre, paperSmoke, bake, patches, footprints, rod, curvedCard, tornPiece, litter, ripples, paperFlag, origamiBird,
   puppet, actor, posePuppet, popTree, crumpleGeo, rule, run,
 } from './engine-ancien.js';
+import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 
 timeline({ D: 36 });
 seed(18890506);
@@ -218,8 +219,8 @@ function emblemTower(c, cx, cy, r, col) {
   c.restore();
 }
 popupBook({
-  title: 'Exposition universelle', subtitle: 'Paris, le Champ-de-Mars — été 1889',
-  cloth: '#1f2c45', gold: '#d6b05a', ground: '#a9b57a', emblem: emblemTower, frontispiece: engravePlan,
+  title: meta.titre, subtitle: meta.sousTitre,
+  cloth: meta.livre.toile, gold: meta.livre.or, ground: '#a9b57a', emblem: emblemTower, frontispiece: engravePlan,
   epilogue: {
     title: 'Épilogue',
     text: `Inaugurée par le président Sadi Carnot, cent ans après la réunion des États généraux, l'Exposition ferme ses portes le 31 octobre 1889. Plus de trente-deux millions d'entrées ont été comptées ; près de deux millions de visiteurs sont montés à la tour.
@@ -984,7 +985,7 @@ const look = t => {
 
 // ---------------------------------------------------------------- caméra
 run({
-  title: 'Exposition universelle', subtitle: 'Paris, le Champ-de-Mars — été 1889',
+  title: meta.titre, subtitle: meta.sousTitre,
   look,
   camera: [
     [0.0, [0.6, 10.6, 9.4], [0, 0, -.2]],              // le livre fermé : titre et médaillon dorés

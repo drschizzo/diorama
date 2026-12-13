@@ -15,6 +15,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { buildCatalogue } from './catalogue.mjs';
 
 const mode = process.argv[2] || 'serve';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -22,15 +23,19 @@ const W = +arg('w', 1280), H = +arg('h', 720);
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');   // racine du projet (moteur, node_modules, dioramas)
 const sceneDir = process.cwd(), sceneRel = path.relative(root, sceneDir).split(path.sep).join('/');
 const hasScene = fs.existsSync(path.join(sceneDir, 'scene.js')) && !sceneRel.startsWith('..');
+if (mode === 'catalogue') {
+  const cat = buildCatalogue(root), out = path.join(root, 'catalogue.json');
+  fs.writeFileSync(out, JSON.stringify(cat, null, 1) + '\n');
+  for (const e of cat.erreurs) console.log('  ✘', e);
+  console.log(`${cat.erreurs.length ? '✘' : '✔'} ${cat.livres.length} livre(s) → ${path.relative(process.cwd(), out) || out}`);
+  process.exit(cat.erreurs.length ? 1 : 0);
+}
 if (mode !== 'serve' && !hasScene) { console.error(`Aucun scene.js dans ${sceneDir} : lance la commande depuis dioramas/<nom>/ (ou ./diorama ${mode} <nom>).`); process.exit(1); }
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.mp4': 'video/mp4', '.css': 'text/css', '.md': 'text/plain; charset=utf-8' };
+const types = { '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.mp4': 'video/mp4', '.css': 'text/css', '.md': 'text/plain; charset=utf-8' };
 const server = http.createServer((req, res) => {
-  if (req.url.split('?')[0] === '/') {   // galerie : un lien par diorama (titre = 1re ligne de scene.js)
-    const items = fs.readdirSync(path.join(root, 'dioramas')).filter(d => fs.existsSync(path.join(root, 'dioramas', d, 'scene.js'))).map(d => {
-      const t = fs.readFileSync(path.join(root, 'dioramas', d, 'scene.js'), 'utf8').split('\n')[0].replace(/^\/\/\s*/, '').replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;');
-      return `<li><a href="dioramas/${encodeURIComponent(d)}/">${d}</a><span>${t}</span></li>`; }).join('');
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(`<!DOCTYPE html><meta charset="utf-8"><title>Dioramas en papier</title><style>body{background:#0b0a09;color:#e9dfc8;font:17px Georgia,serif;max-width:900px;margin:60px auto;padding:0 20px}h1{font-weight:normal;letter-spacing:.04em}li{list-style:none;margin:18px 0}a{color:#e2b55a;font-size:20px;text-decoration:none;margin-right:14px}span{opacity:.75}</style><h1>Dioramas en papier</h1><ul>${items}</ul>`);
+  if (req.url.split('?')[0] === '/catalogue.json') {   // toujours à jour : reconstruit à chaque demande
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end(JSON.stringify(buildCatalogue(root)));
   }
   let f = path.join(root, decodeURIComponent(req.url.split('?')[0]));
   if (f.endsWith('/')) f += 'index.html';
@@ -39,7 +44,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(f).pipe(res);
 }).listen(mode === 'serve' ? +arg('port', process.env.PORT || 8787) : 0);
 const port = server.address().port;
-if (mode === 'serve') { console.log(`Diorama : http://localhost:${port}/${hasScene ? sceneRel + '/' : ''}  (Ctrl+C pour arrêter)`); }
+if (mode === 'serve') { console.log(`${hasScene ? 'Diorama' : 'Étagère'} : http://localhost:${port}/${hasScene ? sceneRel + '/' : ''}  (Ctrl+C pour arrêter)`); }
 else {
   const { default: puppeteer } = await import('puppeteer-core');
   const chrome = arg('chrome', process.env.CHROME || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome'));
@@ -97,6 +102,19 @@ else {
     const r = await page.evaluate(a => window.auditAppearances(a), arg('at') ? { at: +arg('at') } : {});
     for (const it of r.items) console.log(`  ${it.page ? `page ${it.page} (t = ${it.at}) ` : ''}world.children[${it.worldChild}] ${it.name} ${it.color}  centre ${it.center.join(', ')}  haut ${it.top}  taille ${it.size.join(' × ')}`);
     console.log(r.count ? `✘ ${r.count} pièce(s) visible(s) à t = ${r.at.toFixed(2)} s, avant la construction : enveloppe-les dans life() ou un bâtisseur` : '✔ aucune apparition prématurée');
+  } else if (mode === 'vignettes') {
+    // aperçus pour l'étagère : couverture à plat (couleur, or, relief), affiche, et infos mesurées → apercu/
+    const meta = JSON.parse(fs.readFileSync(path.join(sceneDir, 'diorama.json'), 'utf8')), out = path.join(sceneDir, 'apercu');
+    fs.mkdirSync(out, { recursive: true });
+    const cov = await page.evaluate('window.exportCover ? window.exportCover(1024) : null');
+    if (!cov || !cov.couleur) { console.log('✘ ce moteur n\'exporte pas la couverture (window.exportCover)'); process.exit(1); }
+    save(cov.couleur, path.join(out, 'couverture.jpg')); save(cov.or, path.join(out, 'couverture-or.png')); save(cov.relief, path.join(out, 'couverture-relief.png'));
+    const pages = await page.evaluate('window.__dbg?.pages?.length || 1');
+    const tA = meta.affiche?.t ?? D * .45;
+    if (meta.affiche?.cam) await page.goto(`http://localhost:${port}/${sceneRel}/index.html?capture&w=${W}&h=${H}&cam=${meta.affiche.cam}`), await page.waitForFunction('window.ready === true', { timeout: 120000 });
+    save(await grab(tA, 'image/jpeg', .88), path.join(out, 'affiche.jpg'));
+    fs.writeFileSync(path.join(out, 'infos.json'), JSON.stringify({ duree: +D.toFixed(2), pages, affiche: tA, genere: new Date().toISOString().slice(0, 10) }, null, 1) + '\n');
+    console.log(`✔ ${meta.id} → apercu/ (couverture, affiche à ${tA} s, ${pages} page(s), ${D.toFixed(1)} s)`);
   } else if (mode === 'eval') {
     console.log(JSON.stringify(await page.evaluate(js => { const { world, scene } = window.__dbg || {}; return eval(js); }, arg('js', '0')), null, 1));
   } else if (mode === 'zcheck') {

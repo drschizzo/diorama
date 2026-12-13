@@ -1,0 +1,30 @@
+{
+  "$schema": "../../schema/diorama.schema.json",
+  "id": "apollo-11",
+  "titre": "Premier pas sur la Lune",
+  "sousTitre": "Mer de la Tranquillité — 21 juillet 1969",
+  "famille": "evenement",
+  "date": "21 juillet 1969",
+  "annee": 1969,
+  "lieu": "Mer de la Tranquillité, Lune",
+  "resume": "Le module Eagle se plie en papier doré sur un sol de cratères en carton. Armstrong descend l'échelle et pose le pied gauche, Aldrin le rejoint ; ensemble ils plantent le drapeau, déploient le sismomètre et le réflecteur laser, sous une Terre qui tourne d'un tour par boucle.",
+  "auteur": "drschizzo",
+  "licence": "CC-BY-SA-4.0",
+  "langue": "fr",
+  "livre": {
+    "toile": "#1c2740",
+    "or": "#d6b05a"
+  },
+  "affiche": {
+    "t": 30
+  },
+  "tags": [
+    "espace",
+    "exploration",
+    "XXe siècle"
+  ],
+  "sources": [
+    "Apollo 11 Lunar Surface Journal (NASA)",
+    "Smithsonian National Air and Space Museum"
+  ]
+}

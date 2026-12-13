@@ -3,3 +3,4 @@ node_modules/
 *.mp4
 # rendus de relecture, régénérables avec ./diorama stills|sheet
 frames/
+catalogue.json

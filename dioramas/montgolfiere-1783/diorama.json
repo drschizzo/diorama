@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schema/diorama.schema.json",
+  "id": "montgolfiere-1783",
+  "titre": "La Montgolfière de Versailles",
+  "sousTitre": "Versailles — 19 septembre 1783, une heure de l’après-midi",
+  "famille": "evenement",
+  "date": "19 septembre 1783",
+  "annee": 1783,
+  "lieu": "Château de Versailles",
+  "resume": "Dans la cour du château, devant Louis XVI et la cour, le ballon azur au chiffre du roi se gonfle au-dessus d'un brasier de paille. Un mouton, un coq et un canard s'envolent dans leur cage d'osier, puis se posent dans le bois de Vaucresson.",
+  "auteur": "drschizzo",
+  "licence": "CC-BY-SA-4.0",
+  "langue": "fr",
+  "livre": {
+    "toile": "#22335a",
+    "or": "#d8b25c"
+  },
+  "affiche": {
+    "t": 32
+  },
+  "tags": [
+    "aérostation",
+    "Ancien Régime",
+    "XVIIIe siècle"
+  ],
+  "sources": [
+    "« L’Art de voyager dans les airs, ou les ballons » (1784)",
+    "Château de Versailles",
+    "« Expérience aérostatique faite à Versailles le 19 sept. 1783 », estampe (Smithsonian NASM, Met)"
+  ]
+}

@@ -22,6 +22,7 @@ import {
   group, onUpdate, dropIn, blockers, popupBook, groundPiece, contourHill, groundAt, foldHouse, grassTuft, scatter,
   ribbon, skyTheatre, paperSmoke, bake, patches, footprints, rod, curvedCard, tornPiece, litter, ripples, paperFlag, origamiBird, paperBoat, puppet, actor, posePuppet, run,
 } from '../../moteur/engine.js';
+import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 
 timeline({ D: 36 });       // chronologie par défaut du livre (voir TL dans engine.js) ; jouée TL.slow = 1,6 fois plus lentement → 57,6 s
 seed(19031217);
@@ -75,8 +76,8 @@ function emblemFlyer(c, cx, cy, r, col) {          // biplan vu de face dans un 
   c.restore();
 }
 popupBook({
-  title: 'Premier vol motorisé', subtitle: 'Kill Devil Hills, Caroline du Nord — 17 décembre 1903',
-  cloth: '#2c3d4f', gold: '#d8b25c', ground: '#d8c08d', emblem: emblemFlyer, frontispiece: engraveMap,
+  title: meta.titre, subtitle: meta.sousTitre,
+  cloth: meta.livre.toile, gold: meta.livre.or, ground: '#d8c08d', emblem: emblemFlyer, frontispiece: engraveMap,
   epilogue: {
     title: 'Épilogue',
     text: `Ce 17 décembre 1903, les frères Wright volent quatre fois. Le premier vol, celui d'Orville, dure douze secondes et couvre trente-sept mètres ; le dernier, piloté par Wilbur, tient cinquante-neuf secondes sur deux cent soixante mètres.
@@ -381,7 +382,7 @@ Object.assign(LOOK, { key: '#fff0d8', keyDir: [-6.5, 6.0, 5.0], hemi: '#d3dde8',
 
 // ---------------------------------------------------------------- caméra (boucle fermée : la dernière clé rejoint la première)
 run({
-  title: 'Premier vol motorisé', subtitle: 'Kill Devil Hills, Caroline du Nord — 17 décembre 1903',
+  title: meta.titre, subtitle: meta.sousTitre,
   // découpage en plans (temps de la scène ; joué TL.slow fois plus lentement). Un plan = un seul mouvement lent.
   // Plans enchaînés : `from` reprend le `to` précédent ; sinon c'est une coupe franche. Contrôle : node capture.mjs camcheck
   shots: [

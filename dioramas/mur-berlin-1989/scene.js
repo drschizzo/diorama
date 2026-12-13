@@ -51,6 +51,7 @@ import {
   ribbon, skyTheatre, paperSmoke, bake, patches, footprints, rod, tornPiece, litter, ripples, paperFlag, origamiBird, puppet, actor, posePuppet,
   glowMat, rule, run,
 } from '../../moteur/engine.js';
+import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 timeline({ D: 36 });
@@ -125,8 +126,8 @@ function emblemGate(c, cx, cy, r, col) {
   c.restore();
 }
 popupBook({
-  title: 'La chute du mur de Berlin', subtitle: 'Porte de Brandebourg — nuit du 9 au 10 novembre 1989',
-  cloth: '#33373f', gold: '#d6b25e', ground: '#a7ae9a', emblem: emblemGate, frontispiece: engraveMap,
+  title: meta.titre, subtitle: meta.sousTitre,
+  cloth: meta.livre.toile, gold: meta.livre.or, ground: '#a7ae9a', emblem: emblemGate, frontispiece: engraveMap,
   epilogue: {
     title: 'Épilogue',
     text: `Cette nuit-là, au poste de Bornholmer Straße, le lieutenant-colonel Harald Jäger fait lever la barrière vers 23 h 30, sans en avoir reçu l'ordre. Selon son estimation, plus de vingt mille Berlinois de l'Est passent à l'Ouest avant le matin.
@@ -848,7 +849,7 @@ onUpdate(t => { const n = night(t); pls.forEach(l => l.intensity = 1.1 * n); can
 
 // ================================================================ caméra
 run({
-  title: 'La chute du mur de Berlin', subtitle: 'Porte de Brandebourg — nuit du 9 au 10 novembre 1989',
+  title: meta.titre, subtitle: meta.sousTitre,
   look: t => {
     const n = night(t), d = dawn(t), o = {};
     for (const k of ['key', 'hemi', 'rim']) o[k] = mixHex(mixHex(LOOK[k], NIGHT[k], n), DAWN[k], d);
