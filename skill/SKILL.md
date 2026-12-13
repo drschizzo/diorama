@@ -33,7 +33,7 @@ Compte 20 à 24 s de scène par page en plus de la première (26 s) : trois page
 
 ## Le projet
 
-Tout vit dans un seul projet, `~/Documents/Dev/Claude/diorama/` (noté `<projet>` ci-dessous) ; cette skill en est le dossier `skill/` (lien symbolique depuis `~/.claude/skills/diorama`) :
+Tout vit dans un seul projet, l'atelier (noté `<projet>` ci-dessous) : le dossier qui contient cette skill. La skill en est le dossier `skill/`, reliée par un lien symbolique depuis `~/.claude/skills/diorama` ; `<projet>` est donc la cible de ce lien sans `/skill` (`dirname "$(readlink ~/.claude/skills/diorama)"`). L'atelier peut être installé n'importe où :
 
 ```
 <projet>/
@@ -110,7 +110,7 @@ Rassemble ce qui rend la scène juste. Fais une vraie recherche web (pas seuleme
 ### 3. Créer le projet
 
 ```bash
-cd ~/Documents/Dev/Claude/diorama && ./diorama nouveau <nom>     # ex. titanic-1912, mont-saint-michel, petit-chaperon-rouge
+cd <projet> && ./diorama nouveau <nom>     # ex. titanic-1912, mont-saint-michel, petit-chaperon-rouge
 ```
 
 Cela crée `dioramas/<nom>/` avec `scene.js` (l'exemple des frères Wright, à remplacer entièrement), `diorama.json` (la fiche, sur la version courante du moteur) et `index.html` (le lecteur, généré depuis la fiche : ne le modifie pas, relance `./diorama lecteur <nom>` si tu changes la fiche), et installe les dépendances à la racine si besoin. `scene.js` importe le moteur par `from 'diorama'`. Lis `references/api-moteur.md` et garde l'exemple sous les yeux comme modèle avant de le réécrire.

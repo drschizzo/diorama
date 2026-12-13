@@ -27,6 +27,7 @@ reference/paper-world/  la référence de qualité (film 4K + main.js)
 
 ```bash
 npm install
+ln -s "$PWD/skill" ~/.claude/skills/diorama   # rend la skill « diorama » disponible dans Claude Code
 ./diorama serve                 # la bibliothèque sur http://localhost:8787
 ./diorama serve apollo-11       # un diorama
 ```

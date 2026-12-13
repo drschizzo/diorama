@@ -25,7 +25,7 @@ const T = {
     sources: n => `Sources (${n})`, ouvrir: 'Ouvrir le livre', ranger: 'Remettre en place',
     touches: 'Entrée : ouvrir · Échap : remettre en place', alt: t => `Le diorama « ${t} »`,
     texteTraduit: l => `livre en ${l} · fiche traduite`, texteOriginal: l => `livre en ${l}`, essai: 'épreuve',
-    retour: '← La bibliothèque', lireIntrouvable: 'Ce diorama n’existe pas dans la bibliothèque.',
+    retour: '← La bibliothèque', creer: 'Créer un diorama →', lireIntrouvable: 'Ce diorama n’existe pas dans la bibliothèque.',
   },
   en: {
     titrePage: 'The library — paper dioramas', marque: 'Paper dioramas', titre: 'The library',
@@ -47,7 +47,7 @@ const T = {
     sources: n => `Sources (${n})`, ouvrir: 'Open the book', ranger: 'Put it back',
     touches: 'Enter: open · Esc: put back', alt: t => `The diorama “${t}”`,
     texteTraduit: l => `book in ${l} · translated card`, texteOriginal: l => `book in ${l}`, essai: 'proof',
-    retour: '← The library', lireIntrouvable: 'This diorama is not in the library.',
+    retour: '← The library', creer: 'Make a diorama →', lireIntrouvable: 'This diorama is not in the library.',
   },
 };
 

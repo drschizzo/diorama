@@ -22,6 +22,9 @@ header > * { pointer-events: auto; }
 .marque small { display: block; font-size: 11px; letter-spacing: .38em; text-transform: uppercase; color: var(--or); opacity: .85; }
 .marque h1 { margin: 6px 0 4px; font-weight: 400; font-style: italic; font-size: 38px; letter-spacing: .01em; color: var(--encre); text-shadow: 0 2px 14px #000; }
 .marque p { margin: 0; font-size: 14px; color: var(--encre-2); font-style: italic; }
+.marque a { display: inline-block; margin-top: 10px; font-size: 14px; font-style: italic; color: var(--or); text-decoration: none; letter-spacing: .02em;
+  border-bottom: 1px solid rgba(216,178,92,.35); transition: color .25s, border-color .25s; }
+.marque a:hover { color: var(--or-clair); border-color: var(--or); }
 .outils { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
 .recherche { position: relative; }
 .recherche input { width: 280px; background: transparent; border: 0; border-bottom: 1px solid rgba(216,178,92,.45); color: var(--encre);
@@ -139,6 +142,7 @@ window.__catalogue.then(cat => { for (const b of cat.livres || []) for (const k 
     <small data-t="marque">Dioramas en papier</small>
     <h1 data-t="titre">La bibliothèque</h1>
     <p id="compte">&nbsp;</p>
+    <a id="creer" href="creer.html" data-t="creer" hidden>Créer un diorama →</a>
   </div>
   <div class="outils">
     <div class="langues" data-langues aria-label="Langue / Language"></div>
@@ -158,5 +162,9 @@ window.__catalogue.then(cat => { for (const b of cat.livres || []) for (const k 
   <div class="filet"><b></b></div>
 </div>
 <script type="module" src="./etagere/etagere.js"></script>
+<script>
+// le guide « Créer un diorama » n'existe que sur la bibliothèque en ligne : le lien n'apparaît que si la page est là
+fetch('creer.html', { method: 'HEAD' }).then(r => { if (r.ok) { const a = document.getElementById('creer'); a.href += location.search; a.hidden = false; } }, () => {});
+</script>
 </body>
 </html>
