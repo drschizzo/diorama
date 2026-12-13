@@ -302,7 +302,7 @@ textes();
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);       // les .glb sont compressés par ./diorama coulisses
 async function charger() {
   const cat = banc(await fetch('catalogue.json', { cache: 'no-cache' }).then(r => r.json()), b => b.coulisses);
-  const livres = ordonner((cat.livres || []).filter(b => b.coulisses));
+  const livres = ordonner((cat.livres || []).filter(b => b.coulisses && !b.essai));
   let k = 0; ui.filet.classList.remove('indetermine');
   const fiches = await Promise.all(livres.map(b => fetch(b.coulisses, { cache: 'force-cache' }).then(r => r.ok ? r.json() : null, () => null)
     .then(f => { k++; ui.msg.textContent = C.charge(livres.length, k); ui.filet.style.setProperty('--p', k / livres.length); return f; })));
@@ -310,7 +310,7 @@ async function charger() {
 }
 
 // même ordre que l'étagère : par famille ; les événements par date, les autres par titre (sans l'article)
-const FAMS = ['evenement', 'lieu', 'fiction', 'atelier'], familleDe = b => b.essai ? 'atelier' : b.famille;
+const FAMS = ['evenement', 'lieu', 'fiction'], familleDe = b => b.famille;
 const cleTitre = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(l'|l’|le |la |les |un |une |the |a |an )/i, '').toLowerCase();
 const ordonner = L => [...L].sort((a, b) => FAMS.indexOf(familleDe(a)) - FAMS.indexOf(familleDe(b))
   || (familleDe(a) === 'evenement' ? (a.annee ?? 1e9) - (b.annee ?? 1e9) : 0) || cleTitre(tr(a, 'titre')).localeCompare(cleTitre(tr(b, 'titre'))));

@@ -4,6 +4,7 @@
 #   ./diorama nouveau <nom>             → crée dioramas/<nom>/ depuis skill/template
 #   ./diorama serve [nom]               → l'étagère (tous les livres), ou le lecteur d'un diorama
 #   ./diorama vignettes [nom]           → aperçus pour l'étagère (couverture, affiche) ; sans nom : tous les dioramas
+#   ./diorama coulisses <nom>           → exporte les pièces balisées (userData.coulisses) pour « L’envers du décor »
 #   ./diorama catalogue                 → valide les fiches et écrit catalogue.json
 #   ./diorama moteur <nom> [x.y.z|dev]  → version du moteur utilisée par un diorama (sans version : l'affiche)
 #   ./diorama figer [--note '…']        → fige moteur/engine.js sous sa VERSION dans moteur/versions/

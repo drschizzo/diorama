@@ -1,6 +1,6 @@
 // La bibliothèque : point d'entrée de tous les dioramas.
-// Une bibliothèque en noyer éclairée par des lampes de laiton ; un rayon par famille (événements, lieux, fictions,
-// atelier). Chaque livre est construit à partir de sa fiche (catalogue.json) : dos toilé à nerfs, pièce de titre,
+// Une bibliothèque en noyer éclairée par des lampes de laiton ; des rayons par famille (événements, lieux, fictions ;
+// les tirages d'essai, fiche.essai, n'y sont pas rangés). Chaque livre est construit à partir de sa fiche (catalogue.json) : dos toilé à nerfs, pièce de titre,
 // lettres et filets dorés ; sa couverture est celle que le moteur a imprimée (./diorama vignettes).
 // N'exécute jamais le code d'un diorama : seulement des fiches et des images.
 import * as THREE from 'three';
@@ -13,8 +13,9 @@ import { L, t, tr, traduit, textes, nomLangue, traduirePage } from './langues.js
 import { banc, mesure, Lampes, Flux, liberer } from './socle.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const FAMILLES = ['evenement', 'lieu', 'fiction', 'atelier'].map(id => ({ id, ...t.familles[id] }));
-const rayonDe = b => b.essai ? 'atelier' : b.famille;
+// les épreuves (fiche.essai : tirages d'essai techniques) ne sont pas rangées sur l'étagère
+const FAMILLES = ['evenement', 'lieu', 'fiction'].map(id => ({ id, ...t.familles[id] }));
+const rayonDe = b => b.famille;
 
 // ---------------------------------------------------------------- outils
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -97,7 +98,6 @@ const ORN = {
   evenement: (c, s) => { c.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 - Math.PI / 2, r = k % 2 ? s * .4 : s; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); },
   lieu: (c, s) => { c.beginPath(); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, r = k % 2 ? s * .32 : s; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.lineWidth = s * .12; c.beginPath(); c.arc(0, 0, s * .62, 0, 7); c.stroke(); },
   fiction: (c, s) => { c.beginPath(); c.arc(0, 0, s, .35 * Math.PI, 1.65 * Math.PI); c.arc(s * .42, 0, s * .82, 1.62 * Math.PI, .38 * Math.PI, true); c.closePath(); c.fill(); },
-  atelier: (c, s) => { c.lineWidth = s * .2; c.beginPath(); c.arc(0, 0, s * .55, 0, 7); c.stroke(); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; c.fillRect(Math.cos(a) * s * .8 - s * .14, Math.sin(a) * s * .8 - s * .14, s * .28, s * .28); } },
 };
 function spineCanvases(b, SW, SH) {
   const gold = b.livre.or, label = mix(col(b.livre.toile, .55), '#5a1712', .5);
@@ -348,48 +348,12 @@ function crane(color = '#b8402f') {
   c.scale.setScalar(1.5); c.castShadow = c.receiveShadow = true;
   const g = new THREE.Group(); g.add(c); return g;
 }
-// pot de pinceaux (rayon des épreuves : l'atelier de l'imprimeur)
-function brushJar() {
-  const g = new THREE.Group(), rnd = mulberry32(31);
-  g.add(lathe([[0, 0], [.07, 0], [.078, .012], [.078, .16], [.072, .172], [.066, .172], [.066, .02], [0, .02]], new THREE.MeshPhysicalMaterial({ color: '#3f5868', roughness: .25, clearcoat: .8 })));
-  ['#8c2a1f', '#1d1a17', '#b88a52', '#2f4a3a', '#1d1a17'].forEach((cc, i) => {
-    const b = new THREE.Group(), L = .26 + rnd() * .08;
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(.0045, .006, L, 10), new THREE.MeshStandardMaterial({ color: cc, roughness: .45 })); h.position.y = L / 2; b.add(h);
-    const f = new THREE.Mesh(new THREE.CylinderGeometry(.0068, .0062, .035, 12), brass); f.position.y = L + .0175; b.add(f);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(.0068, .04, 12), new THREE.MeshStandardMaterial({ color: rnd() < .5 ? '#2a1d14' : '#d8c7a4', roughness: .9 })); tip.position.y = L + .055; b.add(tip);
-    const a = i / 5 * Math.PI * 2; b.position.set(Math.cos(a) * .03, .02, Math.sin(a) * .03); b.rotation.set(Math.sin(a) * .2, 0, -Math.cos(a) * .2); g.add(b);
-  });
-  return shadowAll(g);
-}
-// bobines de fil : une debout, une couchée
-function spool() {
-  const g = new THREE.Group(), wood = woodMat(62, 'x', [1, 1], { base: '#6b4126' });
-  const one = (color, h = .12) => { const s = new THREE.Group();
-    for (const y of [0, h - .012]) { const d = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, .012, 28), wood); d.position.y = y + .006; s.add(d); }
-    const P = canvas(64, 128), { c } = P; c.fillStyle = color; c.fillRect(0, 0, 64, 128);
-    for (let y = 0; y < 128; y += 2) { c.fillStyle = `rgba(0,0,0,${y % 4 ? .18 : .05})`; c.fillRect(0, y, 64, 1); }
-    const th = new THREE.Mesh(new THREE.CylinderGeometry(.044, .044, h - .024, 28), new THREE.MeshPhysicalMaterial({ map: tex(P.cv, { repeat: [4, 1] }), roughness: .7, sheen: .8, sheenColor: new THREE.Color(color) }));
-    th.position.y = h / 2; s.add(th); return s; };
-  const a = one('#8a2b2b'); g.add(a);
-  const b = one('#2c4f6b', .1); b.rotation.set(Math.PI / 2, 0, .4); b.position.set(-.14, .055, .06); g.add(b);
-  return shadowAll(g);
-}
-// feuilles de papier de couleur en pile, et la réglette d'acier posée dessus
-function sheets() {
-  const g = new THREE.Group(), rnd = mulberry32(77), cols = ['#efe6d2', '#c9533f', '#e3b04b', '#3f6e8c', '#5d8a55', '#efe6d2', '#8a4f7d', '#e8dcc0'];
-  cols.forEach((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(.62, .005, .44), new THREE.MeshStandardMaterial({ color: cc, roughness: .95 }));
-    m.position.set((rnd() - .5) * .03, .0025 + i * .0055, (rnd() - .5) * .03); m.rotation.y = (rnd() - .5) * .14; g.add(m); });
-  const ruler = new THREE.Mesh(new THREE.BoxGeometry(.66, .004, .045), new THREE.MeshPhysicalMaterial({ color: '#b9bcbf', metalness: 1, roughness: .35 }));
-  ruler.position.set(.02, cols.length * .0055 + .002, .08); ruler.rotation.y = .18; g.add(ruler);
-  return shadowAll(g);
-}
 // le décor de chaque rayon : [largeur, fabrique, décalage en profondeur, rotation], posé de droite à gauche
 const grand = (mk, k) => () => { const o = mk(); o.scale.setScalar(k); return o; };
 const DECOR = {
   evenement: [[.95, pile, -.1], [.4, grand(hourglass, 1.25), 0], [.5, grand(inkwell, 1.4), .02, -.6]],
   lieu: [[.7, globe, 0], [.95, grand(scrolls, 1.3), -.08, .15], [.6, grand(magnifier, 1.5), .06, .5]],
   fiction: [[.4, grand(candle, 1.15), 0], [.6, grand(crystalBall, 1.5), -.04], [.8, grand(crane, 1.9), .04, .7]],
-  atelier: [[.85, grand(sheets, 1.1), -.06, -.1], [.5, grand(brushJar, 1.5), 0], [.6, grand(spool, 1.6), .06, .3]],
 };
 function plate(text, sub) {      // plaque de laiton gravée sur le chant du rayon
   const P = canvas(1024, 160), { c, w, h } = P;
@@ -488,7 +452,7 @@ const books = [], spins = [], flames = [], rayons = [];
 async function build(cat, progres = () => {}) {
   // les couvertures ne se chargent plus ici : seulement quand on approche un livre (proches)
   progres(0);
-  const groups = rayonner(FAMILLES.map(f => ({ ...f, livres: cat.livres.filter(b => rayonDe(b) === f.id) })).filter(f => f.id !== 'atelier' || f.livres.length));
+  const groups = rayonner(FAMILLES.map(f => ({ ...f, livres: cat.livres.filter(b => rayonDe(b) === f.id) })));
   const S = groups.length, top = BASE + S * PITCH, wood = woodMat(1, 'x', [2, 1]), woodV = woodMat(2, 'y', [1, 3]), back = damaskMat();
   const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
   // montants, socle, corniche moulurée, fond damassé
@@ -714,7 +678,7 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
   let cat;
   try { cat = await (window.__catalogue || fetch('catalogue.json', { cache: 'no-cache' }).then(r => r.json())); }
   catch { ui.msg.textContent = t.introuvable; ui.filet.style.visibility = 'hidden'; return; }
-  cat = banc(cat); performance.mark('etagere:catalogue');
+  cat = banc({ ...cat, livres: cat.livres.filter(b => !b.essai) }); performance.mark('etagere:catalogue');
   if (cat.erreurs?.length) console.warn('Fiches invalides (ignorées) :\n' + cat.erreurs.join('\n'));
   const n = cat.livres.length;
   const { S } = await build(cat, k => { ui.msg.textContent = t.chargeLivres(n, k); ui.filet.style.setProperty('--p', .1 + .6 * (n ? k / n : 1)); });

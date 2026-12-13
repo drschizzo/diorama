@@ -277,7 +277,9 @@ else {
 async function exporterCoulisses() {
   const E = await import('diorama'), THREE = E.THREE;
   const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
-  const pages = window.__dbg.pages, PT = E.pagesTL(), SLOW = window.SLOW || 1, glow = new Set(E.glowMats || []);
+  // moteurs anciens (0.9.x, une seule page, sans __dbg ni pagesTL) : la page est le monde, le temps celui de TL
+  const pages = window.__dbg?.pages || [E.world], PT = E.pagesTL ? E.pagesTL() : [{ press: E.TL.press }], SLOW = window.SLOW || 1, glow = new Set(E.glowMats || []);
+  const racine = window.__dbg?.scene || E.scene;
   const found = []; pages.forEach((W, k) => W.traverse(o => { if (o.userData.coulisses) found.push({ o, k }); }));
   const same = (tx, ref) => tx && ref && tx.image === ref.image;
   const conv = m => {
@@ -303,7 +305,7 @@ async function exporterCoulisses() {
   const res = [];
   for (const { o, k } of found) {
     const info = o.userData.coulisses, t = info.t ?? PT[k].press[0] - .1;
-    window.renderAt(t * SLOW); window.__dbg.scene.updateMatrixWorld(true);
+    window.renderAt(t * SLOW); racine.updateMatrixWorld(true);
     const inner = copy(o); if (!inner) { console.log(`! ${info.nom} : invisible à t = ${t}`); continue; }
     inner.position.set(0, 0, 0); inner.quaternion.identity(); inner.scale.set(1, 1, 1);
     new THREE.Matrix4().copy(pages[k].matrixWorld).invert().multiply(o.matrixWorld).decompose(inner.position, inner.quaternion, inner.scale);

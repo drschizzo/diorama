@@ -23,7 +23,7 @@ const INTERDITS = [
 ];
 const LIMITE_JS = 1024 * 1024, LIMITE_APERCU = 3 * 1024 * 1024, LIMITE_COULISSES = 6 * 1024 * 1024, LIMITE_PIECE = 2 * 1024 * 1024, MAX_PIECES = 40;
 // extensions glTF que l'atelier sait lire ; tout le reste (et toute adresse) est refusé
-const GLTF_PERMIS = new Set(['EXT_meshopt_compression', 'KHR_mesh_quantization', 'KHR_materials_emissive_strength', 'KHR_materials_sheen',
+const GLTF_PERMIS = new Set(['EXT_meshopt_compression', 'KHR_mesh_quantization', 'KHR_materials_emissive_strength', 'KHR_materials_unlit', 'KHR_materials_sheen',
   'KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_ior', 'KHR_materials_specular', 'KHR_texture_transform']);
 
 // coulisses/ : pieces.json décrit chaque pièce ; chaque .glb est un fichier binaire autonome (ni fichier ni adresse externe)

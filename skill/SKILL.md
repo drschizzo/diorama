@@ -125,7 +125,7 @@ Chaque diorama a une fiche (format : `<projet>/schema/diorama.schema.json`). C'e
 - `livre` : `toile` et `or` (couleurs `#rrggbb`) ;
 - `affiche.t` : l'instant **à l'écran** (secondes, temps du lecteur, ralenti compris) le plus parlant, quand le décor est construit et l'action en cours, pour l'image d'aperçu ;
 - `traductions` (facultatif) : `{ "en": { titre, sousTitre, resume, date, lieu, tags } }` pour présenter le livre dans la bibliothèque en d'autres langues (elle existe en français et en anglais) ; le livre lui-même reste dans sa langue ;
-- `tags`, `sources` (les références consultées) ; `essai: true` pour un diorama technique (rangé au rayon « Atelier »).
+- `tags`, `sources` (les références consultées) ; `essai: true` pour un diorama technique (ni sur l’étagère ni dans l’atelier).
 
 ### 4. Construire la scène
 
@@ -184,6 +184,7 @@ Pour cadrer précisément un plan : `./diorama stills <nom> --times 6 --cam x,y,
 ### 6. Livrer
 
 - Lance le lecteur : `./diorama serve <nom>` (ou `./diorama serve` pour la bibliothèque de tous les dioramas), ou une config `.claude/launch.json` avec `preview_start` dans l'app. Vérifie la lecture, la caméra libre et la console.
+- Sors ses pièces pour « L’envers du décor » (l’atelier, `coulisses.html`) : dans `scene.js`, balise 5 à 8 éléments emblématiques et reconnaissables hors contexte (personnages, bâtiments, véhicules, objets clés, un petit détail charmant ; jamais le sol, le ciel ni le décor de fond ; une seule instance d’une foule) avec `obj.userData.coulisses = { nom: 'Le module lunaire Eagle', note: 'Feuille d’or froissée, quatre jambes sur charnières.' }`, regroupés juste avant `run({`. Ajoute `t: <secondes>` si l’objet n’est pas visible et entier juste avant que la page se referme. Puis `./diorama coulisses <nom>` (écrit `coulisses/` : un `.glb` compressé par pièce et `pieces.json`) : chaque pièce ≤ 2 Mo, 6 Mo au total ; une ligne « invisible à t = … » veut dire qu’il faut un autre `t`.
 - Range le livre dans la bibliothèque : `./diorama vignettes <nom>` (écrit `apercu/` : la couverture à plat et l'affiche à `affiche.t`) puis `./diorama catalogue` (valide toutes les fiches). Regarde `apercu/affiche.jpg` : si l'image n'est pas parlante, change `affiche.t` et relance.
 - Si l'utilisateur le veut : `./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4` (prévoir quelques minutes ; en 4K, beaucoup plus).
 - Résume : le sujet, ce que montre la boucle, les micro-événements à repérer en caméra libre, les commandes, et ce qui reste imparfait. Propose la publication (étape 7) sans la lancer.
@@ -192,7 +193,7 @@ Pour cadrer précisément un plan : `./diorama stills <nom> --times 6 --cam x,y,
 
 Publier envoie le diorama à la bibliothèque commune (`publication.json` : le dépôt GitHub et le site), où tout le monde pourra le voir : c'est une action publique, **ne la lance jamais sans l'accord explicite de l'utilisateur pour ce diorama-là**.
 1. Prépare la fiche : `auteur` = l'identifiant GitHub de l'utilisateur (`gh api user --jq .login`), `version` (1.0.0 la première fois, augmentée à chaque correction), `licence` (`MIT` par défaut, sans demander ; CC-BY-4.0, CC-BY-SA-4.0 ou CC0-1.0 seulement si l'utilisateur le demande), `langue`, et propose une traduction de la fiche en anglais (ou en français si le livre est dans une autre langue) dans `traductions`.
-2. `./diorama vignettes <nom>` si la scène a changé depuis les derniers aperçus.
+2. `./diorama vignettes <nom>` si la scène a changé depuis les derniers aperçus, et `./diorama coulisses <nom>` si ses pièces ont changé (`coulisses/` part avec le livre).
 3. `./diorama publier <nom>` : vérifie tout (fiche, moteur figé, fichiers, imports, code sans réseau ni stockage, aperçus à jour, audit, boucle) puis affiche ce qui partirait, **sans rien envoyer**. Corrige ce qui est signalé.
 4. Montre ce résumé à l'utilisateur et demande-lui de confirmer. Après son « oui » : `./diorama publier <nom> --oui`. La commande ouvre une pull request sur la bibliothèque (depuis une copie du dépôt sur son compte GitHub) ; donne-lui le lien. Le livre sera en ligne quand un mainteneur l'aura acceptée.
 5. Pour une correction : augmente `version`, relance les étapes 2 à 4.

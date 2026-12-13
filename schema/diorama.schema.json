@@ -151,7 +151,7 @@
     },
     "essai": {
       "type": "boolean",
-      "description": "diorama technique, rangé à part sur l'étagère"
+      "description": "diorama technique (tirage d'essai) : absent de l'étagère et de l'atelier"
     },
     "traductions": {
       "type": "object",
