@@ -1,5 +1,5 @@
 {
-  "courante": "1.1.0",
+  "courante": "1.1.1",
   "versions": {
     "1.0.0": {
       "sha256": "fd366951766fca7cf90311d7e7b1cac082556cc4b79387a0e0216aeeded9a27d",
@@ -12,6 +12,12 @@
       "three": "0.187.0",
       "date": "2026-12-13",
       "note": "profil léger (téléphones) ; cuisson soudée, impressions libérées après envoi : rendu haute identique"
+    },
+    "1.1.1": {
+      "sha256": "854194e5c6d003e613fd6c7716343f427c133b254cd75b5f0ca6c0a484b7f9f6",
+      "three": "0.187.0",
+      "date": "2026-12-13",
+      "note": "profil léger : ombres recalculées quand le temps saute (plus de clignotement en glissant la barre) ; un ordinateur à puce graphique puissante reste en haute même si le navigateur annonce peu de cœurs"
     }
   }
 }

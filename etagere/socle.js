@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 
 // ---------------------------------------------------------------- profil de qualité (même règle que le moteur ≥ 1.1.0)
-// « haute » : le rendu de référence ; « legere » : téléphones, tablettes, petites machines (≤ 4 Go ou ≤ 4 cœurs).
+// « haute » : le rendu de référence ; « legere » : téléphones, tablettes, petites machines (≤ 4 Go ou ≤ 4 cœurs, sans puce graphique puissante).
 // ?qualite=haute|legere force le choix. En léger : pas de passes d'effets (occlusion, halo), ombres plus petites, ni vernis
 // ni transparence physique, et l'interface tactile.
 export function profilQualite(q = new URLSearchParams(location.search).get('qualite')) {
@@ -16,7 +16,21 @@ export function profilQualite(q = new URLSearchParams(location.search).get('qual
   const nav = navigator, mem = nav.deviceMemory || 8, coeurs = nav.hardwareConcurrency || 8;
   const mobile = nav.userAgentData?.mobile || /Android|iPhone|iPod|Mobi/i.test(nav.userAgent);
   const tablette = nav.maxTouchPoints > 1 && /Macintosh|iPad|Android/i.test(nav.userAgent);
-  return mobile || tablette || mem <= 4 || coeurs <= 4 ? 'legere' : 'haute';
+  if (mobile || tablette) return 'legere';
+  // cœurs et mémoire ne suffisent pas sur un ordinateur : Brave, Firefox (résistance au pistage), LibreWolf… annoncent
+  // volontairement moins de cœurs (2, ou un nombre tiré au hasard). Une puce graphique puissante l'emporte alors.
+  return (mem <= 4 || coeurs <= 4) && !gpuPuissant() ? 'legere' : 'haute';
+}
+// Apple M…, NVIDIA, Radeon RX / Pro ; Safari ne donne que « Apple GPU » (les iPhone et iPad sont écartés avant)
+export function gpuPuissant() {
+  try {
+    const cv = document.createElement('canvas'), gl = cv.getContext('webgl2') || cv.getContext('webgl');
+    if (!gl) return false;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const nom = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /Apple (M\d|GPU)|NVIDIA|GeForce|Quadro|Radeon (RX|Pro)/i.test(nom);
+  } catch { return false; }
 }
 export const LEGER = profilQualite() === 'legere';
 export const TACTILE = matchMedia('(pointer: coarse)').matches;

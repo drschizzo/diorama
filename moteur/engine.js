@@ -18,7 +18,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Version du moteur. Une version figée (moteur/versions/<x.y.z>/) ne change plus jamais ; pour engine.js, c'est la
 // prochaine version à figer : augmente-la (ajout de brique → mineure, changement de rendu → majeure) avant ./diorama figer.
-export const VERSION = '1.1.0';
+export const VERSION = '1.1.1';
 
 export { THREE };
 export const params = new URLSearchParams(location.search);
@@ -36,7 +36,21 @@ export function profilQualite(q = params.get('qualite')) {
   const nav = navigator, mem = nav.deviceMemory || 8, coeurs = nav.hardwareConcurrency || 8;
   const mobile = nav.userAgentData?.mobile || /Android|iPhone|iPod|Mobi/i.test(nav.userAgent);
   const tablette = nav.maxTouchPoints > 1 && /Macintosh|iPad|Android/i.test(nav.userAgent);
-  return mobile || tablette || mem <= 4 || coeurs <= 4 ? 'legere' : 'haute';
+  if (mobile || tablette) return 'legere';
+  // cœurs et mémoire ne suffisent pas sur un ordinateur : Brave, Firefox (résistance au pistage), LibreWolf… annoncent
+  // volontairement moins de cœurs (2, ou un nombre tiré au hasard). Une puce graphique puissante l'emporte alors.
+  return (mem <= 4 || coeurs <= 4) && !gpuPuissant() ? 'legere' : 'haute';
+}
+// Apple M…, NVIDIA, Radeon RX / Pro ; Safari ne donne que « Apple GPU » (les iPhone et iPad sont écartés avant)
+export function gpuPuissant() {
+  try {
+    const cv = document.createElement('canvas'), gl = cv.getContext('webgl2') || cv.getContext('webgl');
+    if (!gl) return false;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const nom = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /Apple (M\d|GPU)|NVIDIA|GeForce|Quadro|Radeon (RX|Pro)/i.test(nom);
+  } catch { return false; }
 }
 export const QUALITE = profilQualite();
 const LEGER = QUALITE === 'legere';
@@ -1882,9 +1896,14 @@ export function run(cfg) {
     bokeh.uniforms.aperture.value = (cfg.aperture ?? .0035) * clamp(2.2 / dist, .35, 1.5);
     finish.uniforms.time.value = tReal;
     if (composer) composer.render();
-    else { if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = (++images & 1) === 1; renderer.render(scene, camera); }
+    else {
+      // léger : ombres une image sur deux, sauf si le temps a sauté (barre de temps, ← →, bouclage) : sinon l'image
+      // suivante reprendrait les ombres d'un autre instant et le décor clignoterait pendant qu'on fait glisser la barre
+      if (!renderer.shadowMap.autoUpdate && ((++images & 1) === 1 || Math.abs(tReal - tOmbres) > .1)) { renderer.shadowMap.needsUpdate = true; tOmbres = tReal; }
+      renderer.render(scene, camera);
+    }
   }
-  let images = 0;
+  let images = 0, tOmbres = NaN;
   // ---- audit des apparitions : une pièce posée dans world sans life() ni bâtisseur est visible dès l'ouverture
   // du livre (elle flotte au-dessus de la page avant que le monde ne se construise). On simule la chronologie
   // sans rendre d'image et on liste toute pièce en relief déjà visible au début de la double page.
