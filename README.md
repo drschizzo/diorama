@@ -2,6 +2,8 @@
 
 Mini-dioramas animés en boucle, construits en papier procédural avec Three.js : un livre animé s'ouvre, le monde se lève du pli, la scène s'y joue, puis le livre se referme.
 
+Un livre peut avoir une seule double page ou plusieurs (`timeline({ pages })` puis `page(n)` : chaque page a son monde, se construit, se presse puis bascule derrière la reliure).
+
 Trois familles de sujets : **événements** historiques, **lieux** emblématiques (animés par un cycle : marée, heure, saison) et **fictions** (contes, mythes, domaine public, scènes originales).
 
 ```
@@ -43,5 +45,6 @@ Les chemins `--out` sont relatifs au dossier du diorama.
 | `expo-1889` | Exposition universelle de Paris, 1889 (moteur figé : `engine-ancien.js`) |
 | `montgolfiere-1783` | La montgolfière de Versailles, 19 septembre 1783 |
 | `mur-berlin-1989` | La chute du mur de Berlin, 9-10 novembre 1989 |
+| `essai-trois-pages` | essai technique : un livre en trois doubles pages (village, forêt, lac) |
 
 Le moteur est partagé : n'y faire que des ajouts, ou revérifier les autres dioramas après un changement.

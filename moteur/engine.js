@@ -2,6 +2,7 @@
 // Un livre animé fermé repose dans le noir ; la couverture s'ouvre, la page de titre tourne, la double page se dresse
 // et le monde se lève du pli ; la scène se joue ; puis la page se relève en pressant le décor, la page de fin
 // apparaît et la couverture revient : l'état à t = D est celui de t = 0, la boucle est parfaite.
+// Un livre peut avoir plusieurs doubles pages (timeline({ pages }), page(n)) : chacune se construit, se presse puis bascule.
 // renderAt(t) est une fonction pure du temps : capture image par image et lecture interactive donnent la même chose.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -49,7 +50,27 @@ export const TL = {
   slow: 1.6,               // tempo : le film dure D × slow secondes réelles (toutes les dates de la scène sont étirées d'autant).
                            // 1,6 par défaut : un premier jet écrit « à 36 s » paraît toujours trop pressé. Ne descends pas sous 1,4.
 };
-export function timeline(o) { Object.assign(TL, o); }
+export function timeline(o) {
+  Object.assign(TL, o);
+  if (o.pages) {                  // livre en plusieurs doubles pages : TL.pages = [{ open, build, press, turn }], dates en temps de scène
+    const spec = typeof o.pages === 'number' ? Array(o.pages).fill({}) : o.pages, n = spec.length, out = [];
+    let s = TL.spread[0];
+    spec.forEach((e, k) => {
+      e = typeof e === 'number' ? { len: e } : e || {};
+      const len = e.len ?? (k ? 24 : 26.1);       // de l'ouverture de la double page à la fin du pressage
+      const open = e.open ?? [s, s + 2], build = e.build ?? [open[0] + 1.7, open[0] + 10.6], press = e.press ?? [s + len - 3, s + len];
+      const pg = { open, build, press };
+      if (k < n - 1) { pg.turn = e.turn ?? [press[1] + 2.4, press[1] + 4.4]; s = pg.turn[1] + .2; }
+      out.push(pg);
+    });
+    TL.pages = out; TL.spread = out[0].open; TL.build = out[0].build; TL.press = out[0].press;
+    const pe = out[n - 1].press[1];
+    if (!o.close) TL.close = [pe + 2.4, pe + 5];
+    if (!o.D) TL.D = TL.close[1] + 1;
+  }
+}
+// fenêtres de chaque double page ; un livre d'une seule page reprend spread / build / press
+export const pagesTL = () => TL.pages || [{ open: TL.spread, build: TL.build, press: TL.press }];
 // temps stop-motion (12 i/s) pour pantins et mécanismes
 // temps saccadé à 12 i/s, pour les GESTES uniquement (membres, ailes, hélices, vagues, flammes) ;
 // jamais pour une trajectoire : un objet qui traverse l'écran par paliers paraît buggé, pas stop-motion
@@ -85,7 +106,11 @@ document.body.appendChild(renderer.domElement);
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 export const camera = new THREE.PerspectiveCamera(34, W / H, 0.07, 60);   // near assez loin : précision de profondeur pour les pièces fines superposées
-export const world = new THREE.Group(); scene.add(world);
+export let world = new THREE.Group(); scene.add(world);
+// ---- doubles pages : chaque page a son monde, ses couches de sol, ses obstacles et son ciel. page(n) les rend courants
+// pendant la construction ; chaque animation (onUpdate) se rejoue ensuite dans le contexte de la page qui l'a créée.
+export const PAGES = [{ world, hill: null, block: null, skyMat: null, y: 0 }];
+let curPage = 0;
 
 // ================================================================ textures de papier procédurales
 function makePaperTextures() {
@@ -378,8 +403,8 @@ export const group = (parent = world) => { const g = new THREE.Group(); parent.a
 
 // ================================================================ animation
 const updaters = [];
-export const onUpdate = f => updaters.push(f);
-export const blockers = [];      // cercles {x, z, r} évités par les éléments éparpillés (arbres, herbes)
+export const onUpdate = f => { f.pg = curPage; updaters.push(f); };
+export let blockers = [];      // cercles {x, z, r} évités par les éléments éparpillés (arbres, herbes)
 export const isFree = (x, z, pad = 0) => !blockers.some(b => Math.hypot(x - b.x, z - b.z) < b.r + pad);
 
 // chute d'une feuille de papier : l'objet descend en se balançant 
@@ -425,17 +450,16 @@ export const BOOK = {
 const HALF_PI = Math.PI / 2;
 // angles des couches (rad) : 0 = couchée vers +z (livre fermé), π/2 = debout, π = couchée derrière la reliure
 export function bookAngles(t) {
-  const e = easeInOut;
+  const e = easeInOut, P = pagesTL(), n = P.length;
+  const turn = k => k < n - 1 && P[k].turn ? HALF_PI * e(prog(t, ...P[k].turn)) : 0;      // la double page lue bascule derrière la reliure
+  let skies = P.map((p, k) => HALF_PI * e(prog(t, ...p.open)) + turn(k));
+  let leaves = P.map((p, k) => HALF_PI * e(prog(t, ...p.press)) + turn(k));
+  let cover = Math.PI * e(prog(t, ...TL.cover)), fly = Math.PI * e(prog(t, ...TL.flyleaf));
   if (t >= TL.close[0]) {                                  // la couverture revient et ramasse toutes les pages d'un geste
     const c = Math.PI * (1 - e(prog(t, ...TL.close)));
-    return { cover: c, fly: Math.min(Math.PI, c), sky: Math.min(HALF_PI, c), leaf: Math.min(HALF_PI, c) };
+    cover = c; fly = Math.min(Math.PI, c); skies = skies.map(v => Math.min(v, c)); leaves = leaves.map(v => Math.min(v, c));
   }
-  return {
-    cover: Math.PI * e(prog(t, ...TL.cover)),
-    fly: Math.PI * e(prog(t, ...TL.flyleaf)),
-    sky: HALF_PI * e(prog(t, ...TL.spread)),
-    leaf: HALF_PI * e(prog(t, ...TL.press)),
-  };
+  return { cover, fly, sky: skies[0], leaf: leaves[0], skies, leaves };
 }
 // ---- impressions : canevas papier (encre multipliée par la fibre du papier)
 const PX = 2048;
@@ -559,8 +583,8 @@ function marbled() {                                        // papier de garde i
   return printMat(P, { w: BOOK.W, h: BOOK.L });
 }
 // ---- pages imprimées
-function groundPrint() {
-  const B = BOOK, P = sheetCanvas(B.W, B.L, B.ground), { c, w, h } = P, rnd = mulberry32(21), base = new THREE.Color(B.ground);
+function groundPrint({ ground = BOOK.ground, caption = BOOK.subtitle, num = 7, sd = 21 } = {}) {
+  const B = BOOK, P = sheetCanvas(B.W, B.L, ground), { c, w, h } = P, rnd = mulberry32(sd), base = new THREE.Color(ground);
   for (let i = 0; i < 900; i++) {                         // lavis d'aquarelle
     const col = base.clone().offsetHSL((rnd() - .5) * .03, (rnd() - .5) * .12, (rnd() - .5) * .12), r = 30 + rnd() * 200, x = rnd() * w, y = rnd() * h;
     const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `#${col.getHexString()}55`); g.addColorStop(1, `#${col.getHexString()}00`); c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -576,7 +600,7 @@ function groundPrint() {
     }
   }
   c.fillStyle = B.ink; c.globalAlpha = .75; c.textAlign = 'center'; c.font = font(w * .014, { italic: true });
-  c.fillText(B.subtitle, w / 2, h * .975); c.font = font(w * .011); c.fillText('— 7 —', w * .93, h * .975); c.globalAlpha = 1;
+  c.fillText(caption, w / 2, h * .975); c.font = font(w * .011); c.fillText(`— ${num} —`, w * .93, h * .975); c.globalAlpha = 1;
   return printMat(P);
 }
 function skyPrint(cols, { stars = 0, washes = true } = {}) {
@@ -614,7 +638,7 @@ function halfTitlePrint() {
   rule(c, w / 2, h * .46, w * .16, B.ink);
   return printMat(P);
 }
-function epilogueTextPrint() {
+function epilogueTextPrint(num = 8) {
   const B = BOOK, E = B.epilogue || {}, P = sheetCanvas(B.W, B.L, B.paper), { c, w, h } = P;
   c.fillStyle = B.ink; c.textAlign = 'center';
   c.font = font(w * .034, { weight: 700 }); spaced(c, (E.title || 'Épilogue').toUpperCase(), w / 2, h * .16, w * .034, .18);
@@ -631,7 +655,34 @@ function epilogueTextPrint() {
     });
     y += px * (pi < paras.length - 1 ? .7 : 0);
   });
-  c.textAlign = 'center'; c.font = font(w * .011); c.fillText('— 8 —', w / 2, h * .95);
+  c.textAlign = 'center'; c.font = font(w * .011); c.fillText(`— ${num} —`, w / 2, h * .95);
+  return printMat(P);
+}
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+// page de chapitre (dessus de la page du ciel k ≥ 2) : lue à plat pendant que la page précédente se presse
+function chapterPrint({ num = 2, title = '', text = '', illustration = null, pageNo = 9 } = {}) {
+  const B = BOOK, P = sheetCanvas(B.W, B.L, B.paper), { c, w, h } = P;
+  c.fillStyle = c.strokeStyle = B.ink; c.textAlign = 'center';
+  c.font = font(w * .018); spaced(c, `— ${ROMAN[num - 1] || num} —`, w / 2, h * .13, w * .018, .3);
+  let px = w * .036; c.font = font(px, { weight: 700 });
+  const lines = wrapLines(c, title, w * .66).slice(0, 2); lines.forEach((l, i) => c.fillText(l, w / 2, h * .22 + i * px * 1.2));
+  const yr = h * .22 + lines.length * px * 1.2 - px * .3; rule(c, w / 2, yr, w * .24, B.ink);
+  const box = [w * .3, yr + h * .05, w * .4, h * .42];
+  c.lineWidth = 2; c.strokeRect(box[0] - 10, box[1] - 10, box[2] + 20, box[3] + 20);
+  if (illustration) illustration(c, ...box, B.ink); else compassRose(c, w / 2, box[1] + box[3] / 2, box[3] * .4, B.ink);
+  c.font = font(w * .017, { italic: true }); wrapLines(c, text, w * .55).slice(0, 3).forEach((l, i) => c.fillText(l, w / 2, box[1] + box[3] + h * .08 + i * w * .023));
+  c.font = font(w * .011); c.fillText(`— ${pageNo} —`, w / 2, h * .95);
+  return printMat(P);
+}
+// verso d'une page du sol qui n'est pas la dernière : lu debout quand elle s'est pressée (transition vers la suite)
+function interludePrint({ title = '', text = '', pageNo = 8 } = {}) {
+  const B = BOOK, P = sheetCanvas(B.W, B.L, B.paper), { c, w, h } = P;
+  c.fillStyle = B.ink; c.textAlign = 'center';
+  if (title) { c.font = font(w * .026, { weight: 700 }); spaced(c, title.toUpperCase(), w / 2, h * .3, w * .026, .16); rule(c, w / 2, h * .34, w * .18, B.ink); }
+  c.font = font(w * .021, { italic: true });
+  wrapLines(c, text, w * .56).slice(0, 8).forEach((l, i) => c.fillText(l, w / 2, h * (title ? .43 : .38) + i * w * .032));
+  if (!title && !text) rule(c, w / 2, h * .5, w * .16, B.ink);
+  c.font = font(w * .011); c.fillText(`— ${pageNo} —`, w / 2, h * .95);
   return printMat(P);
 }
 function epilogueArtPrint() {
@@ -673,9 +724,10 @@ export function popupBook(o = {}) {
   const { Tu, Tl, leaf, fly, board, over } = B, edge = edgesMat(), plain = printMat(sheetCanvas(B.W, B.L, B.paper)), cloth = clothMat(false);
   // en bas, fixes : plat inférieur, bloc de pages (sa page du dessus = illustration de l'épilogue)
   const back = bookLayer(-Tl - leaf - board, -Tl - leaf, { top: cloth, bottom: cloth, side: cloth, wide: over, len: B.L + over });
-  const lower = bookLayer(-Tl - leaf, -leaf, { top: epilogueArtPrint(), bottom: plain, side: edge });
+  const lower = bookLayer(-Tl - leaf, -leaf - (pagesTL().length - 1) * (leaf + .012), { top: epilogueArtPrint(), bottom: plain, side: edge });
   // la page du sol (carton épais) : recto = paysage imprimé sous le décor, verso = texte de l'épilogue
-  const leafL = bookLayer(-leaf, 0, { top: groundPrint(), bottom: epilogueTextPrint(), side: edge, bottomUp: true });
+  const NP = pagesTL().length, sT = .012, dP = leaf + sT;         // pages 2…N : minces cartons glissés sous la première
+  const leafL = bookLayer(-leaf, 0, { top: groundPrint(), bottom: NP > 1 ? interludePrint() : epilogueTextPrint(8 + 4 * (NP - 1)), side: edge, bottomUp: true });
   // en haut, mobiles : bloc du ciel (son dessous = ciel imprimé), page de titre, couverture
   B.skyMat = printMat(skyPrint(['#6f9cc4', '#a9c6da', '#e6dcc6']), { extra: { emissive: new THREE.Color(0xffffff), emissiveIntensity: 0 } });
   B.skyMat.emissiveMap = B.skyMat.map;
@@ -692,11 +744,22 @@ export function popupBook(o = {}) {
   // table : feutre sombre sous le livre
   const table = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x2a2019, roughness: .92 }));
   table.rotation.x = -HALF_PI; table.position.y = -dBack - .0015; table.receiveShadow = true; scene.add(table);
-  B.layers = { back, lower, leaf: leafL, upper, fly: flyL, cover };
+  B.layers = { back, lower, leaf: leafL, upper, fly: flyL, cover, skies: [upper], leaves: [leafL] };
+  PAGES[0].skyMat = B.skyMat; PAGES[0].layers = { sky: upper, leaf: leafL };
+  for (let k = 1; k < NP; k++) {            // page k + 1 : son ciel (dessus = page de chapitre) et son sol, sous la page précédente
+    const y = -k * dP, skyMat = printMat(skyPrint(['#6f9cc4', '#a9c6da', '#e6dcc6']), { extra: { emissive: new THREE.Color(0xffffff), emissiveIntensity: 0 } });
+    skyMat.emissiveMap = skyMat.map;
+    const sky = bookLayer(y, y + sT, { top: chapterPrint({ num: k + 1, pageNo: 5 + 4 * k }), bottom: skyMat, side: edge, bottomUp: true });
+    const lf = bookLayer(y - leaf, y, { top: groundPrint({ num: 7 + 4 * k, caption: '', sd: 21 + k }), bottom: k < NP - 1 ? interludePrint({ pageNo: 8 + 4 * k }) : epilogueTextPrint(8 + 4 * k), side: edge, bottomUp: true });
+    const pw = new THREE.Group(); scene.add(pw);
+    PAGES.push({ world: pw, hill: [], block: [], skyMat, y, layers: { sky, leaf: lf } });
+    B.layers.skies.push(sky); B.layers.leaves.push(lf);
+  }
   B.built = true;
   onUpdate(t => {
     const a = bookAngles(t);
-    cover.rotation.x = -a.cover; flyL.rotation.x = -a.fly; upper.rotation.x = -a.sky; leafL.rotation.x = -a.leaf;
+    cover.rotation.x = -a.cover; flyL.rotation.x = -a.fly;
+    for (let k = 0; k < NP; k++) { B.layers.skies[k].rotation.x = -a.skies[k]; B.layers.leaves[k].rotation.x = -a.leaves[k]; }
     // le dos : courbe de Bézier dans le plan (y, z), extrudée en x
     const Pb = [-dBack, B.Zg], Pf = [dOut * Math.cos(a.cover), B.Zg - dOut * Math.sin(a.cover)];
     const C1 = [Pb[0], Pb[1] - .16], C2 = [Pf[0] - Math.sin(a.cover) * .16, Pf[1] - Math.cos(a.cover) * .16];
@@ -708,6 +771,21 @@ export function popupBook(o = {}) {
     spG.attributes.position.needsUpdate = true; spG.computeVertexNormals(); spG.computeBoundingSphere();
   });
   return B;
+}
+// page(n, { ground, caption, title, text, illustration, end: { title, text } }) : passe à la double page n (1 = la première).
+// Tout ce qui est construit ensuite appartient à cette page (son monde, son ciel, ses collines) ; TL.spread / build / press
+// prennent ses dates. Réimprime au besoin : ground / caption (page du sol et sa légende), title / text / illustration
+// (page de chapitre, lue à plat avant l'ouverture, n ≥ 2), end (verso de la page du sol, lu quand elle se presse, n < N).
+// Renvoie les fenêtres de la page { open, build, press, turn }.
+export function page(n, o = {}) {
+  const k = n - 1, P = PAGES[k], N = PAGES.length;
+  if (!P) throw new Error(`page(${n}) : le livre n'a que ${N} double(s) page(s) — timeline({ pages: [...] }) avant popupBook`);
+  setPageCtx(k);
+  const mesh = L => L.children[0];
+  if (o.ground || o.caption !== undefined) mesh(P.layers.leaf).material[2] = groundPrint({ ground: o.ground ?? BOOK.ground, caption: o.caption ?? (k ? '' : BOOK.subtitle), num: 7 + 4 * k, sd: 21 + k });
+  if (k > 0 && (o.title || o.text || o.illustration)) mesh(P.layers.sky).material[2] = chapterPrint({ num: n, title: o.title, text: o.text, illustration: o.illustration, pageNo: 5 + 4 * k });
+  if (k < N - 1 && o.end) mesh(P.layers.leaf).material[3] = interludePrint({ ...o.end, pageNo: 8 + 4 * k });
+  return pagesTL()[k];
 }
 // la page du ciel se réimprime aux couleurs de la scène (appelé par skyTheatre)
 function repaintSky(cols, o) {
@@ -728,39 +806,49 @@ export function groundPiece({ pts, color = '#8fa85a', second = null, t0 = TL.bui
 // s·tan(angle libre), s = distance à la reliure. Les pièces accrochées à la page du ciel (userData.onPanel : soleil,
 // nuages) rentrent dans la page de la même façon. Aucune pièce ne peut traverser une page, quel que soit le diorama.
 export function foldWorldIntoBook() {
-  const B = BOOK, Zg = B.Zg, wraps = [];
-  for (const f of updaters) f(TL.press[0] - .01);
-  scene.updateMatrixWorld(true);
-  for (const c of [...world.children]) {
-    if (c.userData.noFold) continue;
-    const box = new THREE.Box3().setFromObject(c); if (box.isEmpty()) continue;
-    const wrap = new THREE.Group(); wrap.matrixAutoUpdate = false; world.add(wrap); wrap.add(c);
-    const panel = !!c.userData.onPanel, sz = box.getSize(new THREE.Vector3());
-    wraps.push({
-      wrap, panel,
-      s0: Math.max(.05, box.min.z - Zg), H: Math.max(.002, box.max.y),     // côté sol
-      y0: Math.max(.05, box.min.y), Pz: Math.max(.002, box.max.z - Zg),    // côté ciel
-      zF: box.max.z, dz: sz.z, tall: box.max.y > .1 && box.max.y > .5 * Math.min(sz.x, sz.z),
-    });
-  }
+  const B = BOOK, Zg = B.Zg, wraps = [], PT = pagesTL(), multi = PAGES.length > 1;
+  PAGES.forEach((P, pk) => {
+    runUpdaters(PT[pk].press[0] - .01);              // le monde de cette page, tel qu'il est juste avant d'être pressé
+    scene.updateMatrixWorld(true);
+    for (const c of [...P.world.children]) {
+      if (c.userData.noFold) continue;
+      const box = new THREE.Box3().setFromObject(c); if (box.isEmpty()) continue;
+      const wrap = new THREE.Group(); wrap.matrixAutoUpdate = false; P.world.add(wrap); wrap.add(c);
+      const panel = !!c.userData.onPanel, sz = box.getSize(new THREE.Vector3());
+      wraps.push({
+        wrap, panel, pk, y: P.y,
+        s0: Math.max(.05, box.min.z - Zg), H: Math.max(.002, box.max.y),     // côté sol
+        y0: Math.max(.05, box.min.y), Pz: Math.max(.002, box.max.z - Zg),    // côté ciel
+        zF: box.max.z, dz: sz.z, tall: box.max.y > .1 && box.max.y > .5 * Math.min(sz.x, sz.z),
+      });
+    }
+  });
   const M = new THREE.Matrix4(), T = new THREE.Matrix4();
   // budget angulaire de chaque côté : tout l'angle quand le livre est grand ouvert, puis ~55 % côté sol et ~40 % côté ciel
   const share = (g, lo) => g * (lo + (1 - lo) * smooth(Math.pow(clamp(g / HALF_PI), 6)));
   return t => {
-    const a = bookAngles(t), gap = Math.max(0, a.sky - a.leaf);
-    const tw = Math.tan(Math.min(1.5707, share(gap, .56))) * .94, tp = Math.tan(Math.min(1.5707, share(gap, .4))) * .94;
+    const a = bookAngles(t), N = PAGES.length;
+    if (multi) PAGES.forEach((P, k) => {             // une page n'est affichée que de son ouverture à la fin de sa bascule
+      const w = PT[k]; P.world.visible = t >= w.open[0] - .05 && (k === N - 1 || t <= w.turn[1]);
+    });
+    const tws = [], tps = [];
+    for (let k = 0; k < N; k++) { const gap = Math.max(0, a.skies[k] - a.leaves[k]);
+      tws[k] = gap; tps[k] = [Math.tan(Math.min(1.5707, share(gap, .56))) * .94, Math.tan(Math.min(1.5707, share(gap, .4))) * .94]; }
     for (const w of wraps) {
+      const gap = tws[w.pk], [tw, tp] = tps[w.pk];
       w.wrap.visible = gap > .004;
       if (!w.wrap.visible) continue;
       if (w.panel) {                                  // accroché au ciel : suit la page, rentre vers elle
         const k = clamp(w.y0 * tp / w.Pz, .004, 1);
-        M.makeTranslation(0, 0, Zg).multiply(T.makeRotationX(-(a.sky - HALF_PI)))
-          .multiply(T.makeScale(1, 1, k)).multiply(T.makeTranslation(0, 0, -Zg));
+        M.makeTranslation(0, 0, Zg).multiply(T.makeRotationX(-(a.skies[w.pk] - HALF_PI)));
+        if (w.y) M.multiply(T.makeTranslation(0, 0, -w.y));       // la page du ciel n est à |y| devant la reliure
+        M.multiply(T.makeScale(1, 1, k)).multiply(T.makeTranslation(0, 0, -Zg));
       } else {                                        // posé sur le sol : porté par la page, couché puis aplati au contact
         const allow = w.s0 * tw, ratio = clamp(allow / w.H), fa = w.tall ? (1 - ratio) * 1.25 : 0;
         const H2 = w.H * Math.cos(fa) + w.dz * Math.sin(fa), k = clamp(allow / H2, .004, 1);
-        M.makeTranslation(0, 0, Zg).multiply(T.makeRotationX(-a.leaf)).multiply(T.makeTranslation(0, 0, -Zg))
-          .multiply(T.makeTranslation(0, 0, w.zF)).multiply(T.makeScale(1, k, 1)).multiply(T.makeRotationX(fa)).multiply(T.makeTranslation(0, 0, -w.zF));
+        M.makeTranslation(0, 0, Zg).multiply(T.makeRotationX(-a.leaves[w.pk])).multiply(T.makeTranslation(0, 0, -Zg));
+        if (w.y) M.multiply(T.makeTranslation(0, w.y, 0));         // la page du sol n est à |y| sous la première
+        M.multiply(T.makeTranslation(0, 0, w.zF)).multiply(T.makeScale(1, k, 1)).multiply(T.makeRotationX(fa)).multiply(T.makeTranslation(0, 0, -w.zF));
       }
       w.wrap.matrix.copy(M); w.wrap.matrixWorldNeedsUpdate = true;
     }
@@ -769,7 +857,19 @@ export function foldWorldIntoBook() {
 
 // ================================================================ bâtisseurs de papier
 // collines en courbes de niveau (couches de carton empilées)
-export const hillLayers = [];
+export let hillLayers = [];
+PAGES[0].hill = hillLayers; PAGES[0].block = blockers;
+function setPageCtx(k) {
+  if (k === curPage && world === PAGES[k].world) return;
+  const P = PAGES[k], w = pagesTL()[k]; curPage = k;
+  world = P.world; hillLayers = P.hill; blockers = P.block; if (P.skyMat) BOOK.skyMat = P.skyMat;
+  if (TL.pages) { TL.spread = w.open; TL.build = w.build; TL.press = w.press; }
+}
+// rejoue toutes les animations à l'instant t, chacune dans le contexte de sa page
+function runUpdaters(t) {
+  if (PAGES.length === 1) { for (const f of updaters) f(t); return; }
+  for (const f of updaters) { if (f.pg !== curPage) setPageCtx(f.pg); f(t); }
+}
 export function contourHill(cx, cz, R0, L, cols, t0, { step = .046, stretch = 1.3, torn = false } = {}) {
   blockers.push({ x: cx, z: cz, r: R0 * 1.25 });
   const sd = R(0, 100);
@@ -1084,7 +1184,8 @@ export function skyTheatre({ t0 = 9, skyGlow = .35, sky = ['#7fa6c4', '#b9d0dc',
   const Zg = BOOK.Zg, W2 = BOOK.W / 2 - .06;
   backZ = Math.max(backZ ?? Zg + .2, Zg + .15);
   repaintSky(sky, { stars, washes });
-  onUpdate(t => { if (BOOK.skyMat) BOOK.skyMat.emissiveIntensity = skyGlow * dayAmount(t); });
+  const skyMat = BOOK.skyMat, spread1 = TL.spread[1];
+  onUpdate(t => { if (skyMat) skyMat.emissiveIntensity = skyGlow * dayAmount(t); });
   const tabMat = paperMat('#efe6d3');
   // languette de papier pliée qui relie une pièce à la page du ciel (le mécanisme qui la fait sortir quand on ouvre)
   const tab = (g, z, w = .06, h = .05) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.max(.01, z - Zg)), tabMat); m.position.set(0, 0, -(z - Zg) / 2 - .01); m.userData.noShadow = true; g.add(m); };
@@ -1095,8 +1196,8 @@ export function skyTheatre({ t0 = 9, skyGlow = .35, sky = ['#7fa6c4', '#b9d0dc',
     onUpdate(t => { const p = life(t, tk, tk + .9); m.visible = p > 0; m.rotation.x = -Math.PI / 2 * (1 - spring(p, 5, 9)); });
   });
   const popOut = (g, z, ph = 0) => onUpdate(t => {             // la pièce sort de la page avec un léger rebond quand la double page s'ouvre
-    const p = spring(prog(t, TL.spread[1] - .5 + ph, TL.spread[1] + .5 + ph), 4, 10);
-    g.visible = t >= TL.spread[1] - .5 + ph; g.position.z = Zg + (z - Zg) * Math.max(.02, p);
+    const p = spring(prog(t, spread1 - .5 + ph, spread1 + .5 + ph), 4, 10);
+    g.visible = t >= spread1 - .5 + ph; g.position.z = Zg + (z - Zg) * Math.max(.02, p);
   });
   let sunG = null;
   if (sun) {
@@ -1136,9 +1237,10 @@ export function skyTheatre({ t0 = 9, skyGlow = .35, sky = ['#7fa6c4', '#b9d0dc',
 export function hangOnSky(g, z, { ph = 0, w = .06, h = .05, color = '#efe6d3' } = {}) {
   const Zg = BOOK.Zg; g.userData.onPanel = true;
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.max(.01, z - Zg)), paperMat(color)); m.position.set(0, 0, -(z - Zg) / 2 - .01); m.userData.noShadow = true; g.add(m);
+  const spread1 = TL.spread[1];
   onUpdate(t => {
-    const p = spring(prog(t, TL.spread[1] - .5 + ph, TL.spread[1] + .5 + ph), 4, 10);
-    g.visible = t >= TL.spread[1] - .5 + ph; g.position.z = Zg + (z - Zg) * Math.max(.02, p);
+    const p = spring(prog(t, spread1 - .5 + ph, spread1 + .5 + ph), 4, 10);
+    g.visible = t >= spread1 - .5 + ph; g.position.z = Zg + (z - Zg) * Math.max(.02, p);
   });
   return m;
 }
@@ -1504,10 +1606,16 @@ export const lights = {
 // LOOK se règle dans scene.js ; run({ look: t => ({...}) }) peut surcharger à chaque instant (orage, crépuscule, nuit).
 export const LOOK = { key: '#fff0db', keyDir: [-5, 8.5, 6.5], hemi: '#dbe6ff', rim: '#bcd4ff', bg: '#14100d', keyI: 4.2, hemiI: .38, rimI: .9, glow: 0, spotI: 5.2 };
 // jour : se lève avec la double page, baisse quand la page presse le décor (lumière de lecture pour l'épilogue), s'éteint à la fermeture
-export const dayAmount = t => smooth(prog(t, TL.spread[0] + .3, TL.spread[1] + .6)) * (1 - .6 * smooth(prog(t, TL.press[0] + 1.6, TL.press[1] + .3)) - .4 * smooth(prog(t, TL.close[0], TL.close[0] + 1.6)));
+const pageAt = t => { const P = pagesTL(); let k = 0; for (let i = 1; i < P.length; i++) if (t >= P[i].open[0]) k = i; return k; };
+export const dayAmount = t => {
+  const P = pagesTL(), k = pageAt(t), p = P[k], base = k ? .4 : 0;   // d'une page à l'autre, la lumière de lecture (0,4) remonte au jour
+  return (base + (1 - base) * smooth(prog(t, p.open[0] + .3, p.open[1] + .6))) * (1 - .6 * smooth(prog(t, p.press[0] + 1.6, p.press[1] + .3)))
+    - (k === P.length - 1 ? .4 * smooth(prog(t, TL.close[0], TL.close[0] + 1.6)) : 0);
+};
 // le projecteur suit ce qu'on lit : le livre fermé, la double page qui s'ouvre, puis l'épilogue
 const spotAim = t => {
-  const a = smooth(prog(t, TL.spread[0], TL.spread[1])), b = smooth(prog(t, TL.press[0] + 1, TL.press[1])), c = smooth(prog(t, TL.close[0] + .4, TL.close[1]));
+  const P = pagesTL(), k = pageAt(t), p = P[k], last = k === P.length - 1;
+  const a = smooth(prog(t, p.open[0], p.open[1])), b = smooth(prog(t, p.press[0] + 1, p.press[1])), c = last ? smooth(prog(t, TL.close[0] + .4, TL.close[1])) : smooth(prog(t, p.turn[0], p.turn[1]));
   const e = Math.max(0, b - c), o = Math.max(0, a - Math.max(b, c));
   return [0, .2 + 1.0 * o + 3.0 * e, -.4 - 1.2 * o - 3.4 * e];
 };
@@ -1591,6 +1699,8 @@ export function run(cfg) {
   scene.traverse(o => { if (o.isMesh && !o.userData.noShadow) { o.castShadow = true; o.receiveShadow = true; } else if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   // ---- repli du monde dans le livre (voir foldWorldIntoBook)
   const updateFold = BOOK.built ? foldWorldIntoBook() : () => {};
+  setPageCtx(0);
+  const multi = PAGES.length > 1, pageSet = new Set(PAGES.map(P => P.world));
   const free = { on: false, controls: null, keys: new Set() };
   function updateCamera(t) {
     if (free.on) return camera.position.distanceTo(free.controls.target);
@@ -1603,7 +1713,7 @@ export function run(cfg) {
   }
   function renderAt(tReal) {
     tReal = mod(tReal, D); const t = tReal / SLOW;          // temps de la scène
-    for (const f of updaters) f(t);
+    runUpdaters(t);
     updateFold(t);
     updateLook(t, cfg.look?.(t));
     const dist = updateCamera(t);
@@ -1615,32 +1725,44 @@ export function run(cfg) {
   // ---- audit des apparitions : une pièce posée dans world sans life() ni bâtisseur est visible dès l'ouverture
   // du livre (elle flotte au-dessus de la page avant que le monde ne se construise). On simule la chronologie
   // sans rendre d'image et on liste toute pièce en relief déjà visible au début de la double page.
-  function auditAppearances({ at = Math.min(TL.build[0], TL.spread[1]) - .02, minTop = .06, minSize = .004 } = {}) {
-    const box = new THREE.Box3(), size = new THREE.Vector3(), sc = new THREE.Vector3(), out = [];
-    for (const f of updaters) f(at); updateFold(at);
-    world.updateMatrixWorld(true);
-    world.children.forEach((child, idx) => {
-      let panel = false; child.traverse(o => { if (o.userData.onPanel) panel = true; });
-      if (panel || child.userData.noFold) return;
-      child.traverseVisible(o => {
-        if (!o.isMesh || o.userData.noAudit) return;
-        let p = o, on = false; while (p && p !== world) { if (p.userData.onPanel) on = true; p = p.parent; }
-        if (on) return;
-        o.getWorldScale(sc); if (Math.min(Math.abs(sc.x), Math.abs(sc.y), Math.abs(sc.z)) < .05) return;   // encore « écrasée » par son apparition
-        const m = Array.isArray(o.material) ? o.material[0] : o.material;
-        if (m && (m.opacity === 0 || m.visible === false)) return;
-        box.setFromObject(o); box.getSize(size);
-        if (box.max.y < minTop || Math.max(size.x, size.y, size.z) < minSize) return;
-        out.push({ worldChild: idx, name: o.name || child.name || '', color: m?.color ? '#' + m.color.getHexString() : '', top: +box.max.y.toFixed(3),
-          center: box.getCenter(new THREE.Vector3()).toArray().map(v => +v.toFixed(2)), size: size.toArray().map(v => +v.toFixed(3)) });
+  function auditAppearances({ at = null, minTop = .06, minSize = .004 } = {}) {
+    const box = new THREE.Box3(), size = new THREE.Vector3(), sc = new THREE.Vector3(), out = [], PT = pagesTL();
+    let at0 = null;
+    PAGES.forEach((P, pk) => {                       // chaque page est vérifiée au début de sa propre double page
+      const tA = at ?? Math.min(PT[pk].build[0], PT[pk].open[1]) - .02; at0 ??= tA;
+      runUpdaters(tA); updateFold(tA);
+      scene.updateMatrixWorld(true);
+      if (!P.world.visible) return;
+      P.world.children.forEach((child, idx) => {
+        let panel = false; child.traverse(o => { if (o.userData.onPanel) panel = true; });
+        if (panel || child.userData.noFold) return;
+        child.traverseVisible(o => {
+          if (!o.isMesh || o.userData.noAudit) return;
+          let p = o, on = false; while (p && !pageSet.has(p)) { if (p.userData.onPanel) on = true; p = p.parent; }
+          if (on) return;
+          o.getWorldScale(sc); if (Math.min(Math.abs(sc.x), Math.abs(sc.y), Math.abs(sc.z)) < .05) return;   // encore « écrasée » par son apparition
+          const m = Array.isArray(o.material) ? o.material[0] : o.material;
+          if (m && (m.opacity === 0 || m.visible === false)) return;
+          box.setFromObject(o); box.getSize(size);
+          if (box.max.y < minTop + P.y || Math.max(size.x, size.y, size.z) < minSize) return;
+          out.push({ page: multi ? pk + 1 : undefined, at: +tA.toFixed(2), worldChild: idx, name: o.name || child.name || '', color: m?.color ? '#' + m.color.getHexString() : '', top: +box.max.y.toFixed(3),
+            center: box.getCenter(new THREE.Vector3()).toArray().map(v => +v.toFixed(2)), size: size.toArray().map(v => +v.toFixed(3)) });
+        });
       });
     });
-    return { at, count: out.length, items: out };
+    return { at: at0, count: out.length, items: out };
   }
   // z-fighting : deux faces de pièces différentes dans le même plan (écart < eps) qui se recouvrent → elles scintillent.
   // Analyse au niveau des triangles, donc aussi à l'intérieur des assemblages cuits (bake). Instant : monde construit.
-  function auditZFight({ at = TL.press[0] - .05, eps = .0001, minArea = 2e-6, minTris = 20 } = {}) {
-    for (const f of updaters) f(at); updateFold(at);
+  function auditZFight(o = {}) {                     // chaque page est vérifiée juste avant d'être pressée
+    const PT = pagesTL();
+    if (o.at != null || !multi) return zfightAt({ ...o, at: o.at ?? PT[0].press[0] - .05 });
+    const rs = PAGES.map((P, k) => { const r = zfightAt({ ...o, at: PT[k].press[0] - .05 }); r.items.forEach(it => it.page = k + 1); return r; });
+    const items = rs.flatMap(r => r.items);
+    return { at: rs[0].at, count: items.length, items };
+  }
+  function zfightAt({ at, eps = .0001, minArea = 2e-6, minTris = 20 } = {}) {
+    runUpdaters(at); updateFold(at);
     scene.updateMatrixWorld(true);
     const buckets = new Map(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3();
     const meshes = [];
@@ -1699,15 +1821,16 @@ export function run(cfg) {
         r.n++;
       }
     }
-    const desc = o => { const m = Array.isArray(o.material) ? o.material[0] : o.material; let w = o; while (w.parent && w.parent !== world && w.parent !== scene) w = w.parent;
-      return `${o.name || w.name || o.type}${m?.color ? ' #' + m.color.getHexString() : ''}${w.parent === world ? ' (world.children[' + world.children.indexOf(w) + '])' : ''}`; };
+    const desc = o => { const m = Array.isArray(o.material) ? o.material[0] : o.material; let w = o; while (w.parent && !pageSet.has(w.parent) && w.parent !== scene) w = w.parent;
+      const pw = pageSet.has(w.parent) ? w.parent : null, pn = multi && pw ? `page ${PAGES.findIndex(P => P.world === pw) + 1}, ` : '';
+      return `${o.name || w.name || o.type}${m?.color ? ' #' + m.color.getHexString() : ''}${pw ? ' (' + pn + 'world.children[' + pw.children.indexOf(w) + '])' : ''}`; };
     const agg = new Map();   // regroupe par pièce de `world` (un assemblage cuit compte une fois)
     for (const r of pairs.values()) { const a = desc(meshes[r.a]), b = desc(meshes[r.b]), k = a === b ? a : [a, b].sort().join(' ↔ ');
       const g = agg.get(k) || agg.set(k, { a, b: a === b ? '(à l\'intérieur de la même pièce)' : b, triangles: 0, at: r.at.map(v => +v.toFixed(3)), gap: +r.gap.toFixed(5) }).get(k); g.triangles += r.n; g.normal ??= r.nrm; }
     const all = [...agg.values()].sort((x, y) => y.triangles - x.triangles), items = all.filter(x => x.triangles >= minTris);   // en dessous : bords qui se frôlent, invisible
     return { at, count: items.length, items };
   }
-  window.auditZFight = auditZFight; window.__dbg = { world, scene };
+  window.auditZFight = auditZFight; window.__dbg = { world: PAGES[0].world, pages: PAGES.map(P => P.world), scene };
   window.auditAppearances = auditAppearances;
   window.renderAt = renderAt; window.renderInfo = () => { let n = 0; scene.traverse(o => { if (o.isMesh) n++; }); return { meshes: n, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }; window.DURATION = D; window.SLOW = SLOW; window.shotStarts = cfg.shots ? cfg.shots.map(s => s.t[0] * SLOW) : null; window.camAt = t => camFn(t / SLOW); window.ready = true;
   if (!CAPTURE) setTimeout(() => {

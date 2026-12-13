@@ -17,6 +17,29 @@
 | `onUpdate(fn(t))` | fonction appelée à chaque image, `t ∈ [0, D)` ; doit être pure |
 | `dayAmount(t)` | 0 sous le projecteur, 1 en plein jour |
 
+## Plusieurs doubles pages
+
+| Fonction | Rôle |
+|---|---|
+| `timeline({ pages: [26, 22, 22] })` | livre en plusieurs doubles pages. Chaque entrée est la durée de la page (de son ouverture à la fin de son pressage, en temps de scène), ou un objet `{ len, open, build, press, turn }` pour fixer une fenêtre. Calcule `TL.pages`, `TL.close` et `TL.D` (sauf s'ils sont donnés). Page 1 : ouverture 3,9 s ; entre deux pages, 2,4 s de lecture puis 2 s de bascule (`turn`) |
+| `page(n, { ground, caption, title, text, illustration, end })` | passe à la double page `n` (1 = la première), **après `popupBook`** et avant le contenu de la page. Tout ce qui est construit ensuite lui appartient (`world`, collines, `blockers`, ciel de `skyTheatre`) et `TL.spread` / `TL.build` / `TL.press` prennent ses dates. Renvoie ses fenêtres `{ open, build, press, turn }`. Réimpressions : `ground` et `caption` (page du sol et sa légende), `title`, `text`, `illustration(c, x, y, w, h, ink)` (page de chapitre, lue à plat avant l'ouverture, n ≥ 2), `end: { title, text }` (verso de la page du sol, lu quand elle se presse, n < N) |
+| `pagesTL()` | les fenêtres de toutes les pages (une seule pour un livre classique) |
+
+```js
+timeline({ pages: [22, 20, 20] });
+popupBook({ title, subtitle, fin: { title: 'Fin', text, caption } });
+const P1 = page(1, { end: { title: 'À midi', text: '…' } });
+groundPiece({ … }); skyTheatre({ t0: P1.build[0] + 2, … }); …
+const P2 = page(2, { ground: '#b7b384', title: 'La forêt', text: '…', end: { … } });
+groundPiece({ …, t0: P2.build[0] }); …                     // dates absolues : partir de P2.build[0]
+```
+
+- **Les dates restent absolues** (temps de scène depuis t = 0) : écris celles d'une page à partir de ses fenêtres (`P2.build[0] + 3`), pas en dur.
+- Chaque animation (`onUpdate`) se rejoue dans le contexte de la page qui l'a créée : `groundAt`, `TL.build` ou `TL.press` y désignent bien cette page.
+- Une page n'est affichée que de son ouverture à la fin de sa bascule : seule la page ouverte coûte à l'affichage.
+- Les pages 2 et suivantes sont des cartons glissés sous la première : leur sol est 0,024 × (n − 1) plus bas et leur ciel autant plus en avant. Garde le décor à plus de 0,15 de la reliure (comme `skyTheatre` le fait déjà).
+- `LOOK` et `look(t)` sont communs au livre : fais-les dépendre de `t` pour changer d'ambiance d'une page à l'autre (`t > P3.open[0] ? { … } : {}`).
+
 ## Pièces de papier
 
 | Fonction | Rôle |

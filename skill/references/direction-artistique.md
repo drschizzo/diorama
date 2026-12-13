@@ -27,6 +27,13 @@ Référence : un court métrage en stop-motion de papier découpé, filmé en ma
 - **Fumée, vapeur, poussière** : boulettes de papier de soie froissé (`paperSmoke`), jamais des disques plats.
 - **Personnages** : visage de profil complet, vêtements en couches, accessoires d'époque, mains et chaussures.
 
+## Livre en plusieurs pages
+
+- Chaque double page est un **acte** : construction, action, pressage. La transition se lit : le verso de la page pressée (une phrase ou deux, en italique) et, à plat, la page de chapitre suivante (numéro, titre, gravure, une ligne). Puis la double page bascule derrière la reliure et la suivante se dresse.
+- Fais varier les pages : heure et lumière (`look(t)`), palette de la page du sol (`page(n, { ground })`), ciel de `skyTheatre`, point de vue. Mais garde un fil (un personnage qui revient, un même lieu vu autrement) pour que le livre reste une seule histoire.
+- La page 1 garde son ouverture complète (couverture, page de titre) ; les pages suivantes s'ouvrent plus vite. Seule la dernière a la page de fin.
+- Caméra : pour chaque transition, un plan de lecture frontal (verso debout et page de chapitre à plat, par exemple de `[[0.3, 6.0, 10.4], [0, 2.3, -2.3]]` à `[[0.3, 6.3, 10.8], [0, 2.2, -2.2]]`), qui dure jusqu'à l'ouverture de la page suivante.
+
 ## Composition
 
 - Un **héros** lisible (navire, machine, monument, cortège, créature, personnage de conte), un **chœur** de pantins qui réagissent, et des **micro-événements** répartis sur toute la page pour récompenser la caméra libre.

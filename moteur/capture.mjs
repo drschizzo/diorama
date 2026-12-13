@@ -95,7 +95,7 @@ else {
   } else if (mode === 'audit') {
     // une pièce en relief visible dès l'ouverture de la double page n'est passée par aucune apparition (life / bâtisseur)
     const r = await page.evaluate(a => window.auditAppearances(a), arg('at') ? { at: +arg('at') } : {});
-    for (const it of r.items) console.log(`  world.children[${it.worldChild}] ${it.name} ${it.color}  centre ${it.center.join(', ')}  haut ${it.top}  taille ${it.size.join(' × ')}`);
+    for (const it of r.items) console.log(`  ${it.page ? `page ${it.page} (t = ${it.at}) ` : ''}world.children[${it.worldChild}] ${it.name} ${it.color}  centre ${it.center.join(', ')}  haut ${it.top}  taille ${it.size.join(' × ')}`);
     console.log(r.count ? `✘ ${r.count} pièce(s) visible(s) à t = ${r.at.toFixed(2)} s, avant la construction : enveloppe-les dans life() ou un bâtisseur` : '✔ aucune apparition prématurée');
   } else if (mode === 'eval') {
     console.log(JSON.stringify(await page.evaluate(js => { const { world, scene } = window.__dbg || {}; return eval(js); }, arg('js', '0')), null, 1));

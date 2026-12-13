@@ -21,6 +21,16 @@ Le livre, la construction et le pliage sont les mêmes pour tous les sujets ; ce
 
 **Fiction et droits** : contes, mythes, légendes et œuvres du domaine public (Perrault, Grimm, Andersen, Verne, Carroll, les Mille et Une Nuits, la mythologie…) et scènes originales sont bienvenus. Ne reproduis pas l'univers reconnaissable d'une œuvre récente protégée (personnages, lieux, costumes, logos d'une franchise) : propose à la place une scène originale « dans l'esprit de » (genre, ambiance, époque), et dis-le à l'utilisateur.
 
+## Une ou plusieurs doubles pages
+
+Par défaut le livre n'a **qu'une double page**. Il peut en avoir **2 à 4** : chaque double page a son monde, son ciel, sa construction et son pressage ; entre deux pages, on lit le verso de la page pressée (un court texte de transition) et la page de chapitre suivante, puis la double page bascule derrière la reliure et la suivante se dresse.
+
+Propose plusieurs pages quand l'utilisateur le demande, ou en une ligne quand le sujet s'y prête :
+- **chapitres d'une même histoire** (le cas courant) : les trois temps d'un conte, les phases d'un événement (avant, pendant, après), un lieu au fil de la journée ou des saisons ;
+- **recueil** : des tableaux indépendants sur un thème (trois merveilles d'une ville, trois contes d'un même auteur).
+
+Compte 20 à 24 s de scène par page en plus de la première (26 s) : trois pages ≈ 81 s de scène, plus de 2 min à l'écran. Au-delà de 4 pages, le film devient long et le livre trop épais.
+
 ## Le projet
 
 Tout vit dans un seul projet, `~/Documents/Dev/Claude/diorama/` (noté `<projet>` ci-dessous) ; cette skill en est le dossier `skill/` (lien symbolique depuis `~/.claude/skills/diorama`) :
@@ -84,7 +94,8 @@ Rassemble ce qui rend la scène juste. Fais une vraie recherche web (pas seuleme
 - **ce qui se construit, dans quel ordre et comment** (quel élément tombe, se plie, se déroule, se dresse) : la construction est un spectacle à part entière ;
 - ce qui se joue dans la fenêtre entre `build` et `press` : l'action (événement), le cycle (lieu) ou le récit en trois temps (fiction) ;
 - 5 à 10 **micro-événements** : animaux, passants, fumée, oiseaux en origami, un détail drôle ou touchant ;
-- un **découpage en plans** (12 à 20 plans, `run({ shots })`) : pour chaque plan, ce qu'il montre et son unique mouvement (voir « Caméra » dans `references/direction-artistique.md`).
+- pour un livre en plusieurs pages, tout ce qui précède **page par page** (titre de chapitre, texte de transition au verso, construction, action), avec `timeline({ pages: [...] })` ;
+- un **découpage en plans** (12 à 20 plans par page, `run({ shots })`) : pour chaque plan, ce qu'il montre et son unique mouvement (voir « Caméra » dans `references/direction-artistique.md`).
 
 ### 3. Créer le projet
 
@@ -97,7 +108,7 @@ Cela crée `dioramas/<nom>/` avec `index.html` et `scene.js` (l'exemple des frè
 ### 4. Construire la scène
 
 Lis `references/direction-artistique.md` avant de commencer. Ordre conseillé, avec une planche contact entre chaque étape :
-1. `popupBook({ title, subtitle, cloth, gold, ground, emblem, frontispiece, fin })`, puis `groundPiece` (contour du sol collé sur la page et sa deuxième couche). Le monde doit tenir dans la page : x ∈ [−6,2 ; 6,2], z ∈ [−4,6 ; 4,4], la reliure est en z = −4,6.
+1. `popupBook({ title, subtitle, cloth, gold, ground, emblem, frontispiece, fin })` (et, pour plusieurs pages, `timeline({ pages })` avant, puis `const P = page(n, {...})` avant le contenu de chaque page : voir `references/api-moteur.md`, « Plusieurs doubles pages », et l'exemple `dioramas/essai-trois-pages/`), puis `groundPiece` (contour du sol collé sur la page et sa deuxième couche). Le monde doit tenir dans la page : x ∈ [−6,2 ; 6,2], z ∈ [−4,6 ; 4,4], la reliure est en z = −4,6.
 2. Relief et eau : `contourHill`, `foldedPeak`, `ribbon` (rivière, mer, route).
 3. `skyTheatre` : ciel imprimé sur la page debout, lointains en cartes qui se dressent, soleil ou lune dans une fente, nuages sur languettes.
 4. Architecture : `foldHouse` pour le bâti courant ; pour un monument (pyramide, tour, cathédrale, navire, machine), construis un **patron sur mesure** avec `makeHinge` + `flatPiece` / `cardPiece`, qui se plie à l'écran.
@@ -132,6 +143,8 @@ Regarde **toutes** les images avec l'outil de lecture, et compare-les mentalemen
 - Le ciel est-il lisible, sans ombres sales sur la toile ?
 - Y a-t-il une zone vide ou un plan ennuyeux ?
 - Le rythme laisse-t-il le temps de regarder ? Chaque geste important (un pas, un drapeau qui se déroule, un pliage) doit durer au moins une seconde à l'écran, et le plan qui le montre commencer avant lui et finir après.
+
+Pour un livre en plusieurs pages, regarde aussi chaque transition : le verso et la page de chapitre doivent être lisibles, et aucune pièce d'une page ne doit apparaître sur une autre. `audit` et `zcheck` vérifient chaque page à son propre instant.
 
 Identifie **les deux ou trois moments les plus faibles**, corrige-les, re-rends. Fais au moins trois passes. `loopcheck` doit afficher « ✔ boucle propre », `audit` « ✔ aucune apparition prématurée », `zcheck` « ✔ aucun z-fighting » et `camcheck` « ✔ caméra posée ».
 
