@@ -327,7 +327,7 @@ async function charger() {
 // la version du livre dans l'adresse : une republication change l'adresse, le navigateur ne ressert pas l'ancienne pièce
 const v = b => b.version ? `?v=${encodeURIComponent(b.version)}` : '';
 // même ordre que l'étagère : par famille ; les événements par date, les autres par titre (sans l'article)
-const FAMS = ['evenement', 'lieu', 'fiction'], familleDe = b => b.famille;
+const FAMS = ['evenement', 'lieu', 'science', 'fiction'], familleDe = b => b.famille;
 const cleTitre = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(l'|l’|le |la |les |un |une |the |a |an )/i, '').toLowerCase();
 const ordonner = L => [...L].sort((a, b) => FAMS.indexOf(familleDe(a)) - FAMS.indexOf(familleDe(b))
   || (familleDe(a) === 'evenement' ? (a.annee ?? 1e9) - (b.annee ?? 1e9) : 0) || cleTitre(tr(a, 'titre')).localeCompare(cleTitre(tr(b, 'titre'))));

@@ -15,7 +15,7 @@ Référence : un court métrage en stop-motion de papier découpé, filmé en ma
    - le héros s'assemble ;
    - les pantins se lèvent.
    Rien n'apparaît par fondu ou par grossissement magique : tout tombe, se plie, se déroule ou se redresse.
-3. **La scène** (≈ 15–27 s) : l'action d'un événement, le cycle d'un lieu (marée, heure, saison) ou le récit d'une fiction, en temps saccadé à 12 i/s, avec ses micro-événements.
+3. **La scène** (≈ 15–27 s) : l'action d'un événement, le cycle d'un lieu (marée, heure, saison), le processus d'un sujet scientifique ou le récit d'une fiction, en temps saccadé à 12 i/s, avec ses micro-événements.
 4. **La page se tourne** (≈ 27–36 s) : la fermeture n'est **pas** la symétrie de l'ouverture. La page du sol se relève contre le ciel, en portant le décor : chaque pièce se couche vers l'avant et s'aplatit au moment exact où la page la touche, d'abord près de la reliure, puis vers le bord. La lumière du jour baisse. Au verso apparaît la **page de fin** (épilogue, « le saviez-vous ? » ou fin du conte : texte justifié, gravure et sa légende, « FIN »), lu sous le projecteur. Puis la couverture revient d'un seul geste, ramasse la page de titre et toutes les pages, et le livre se referme, cadré comme à t = 0. Automatique si tout passe par `life` et vit dans `world`.
 
 ## Précision et matière (ce qui sépare le stop-motion de la démo 3D)
@@ -110,8 +110,17 @@ Pense en **monteur de cinéma**, pas en drone. Le film est un **découpage en pl
 - Décale tout : aucune pièce ne démarre en même temps que sa voisine (0,05 à 0,15 s d'écart).
 - Les foules ne sont jamais synchrones : phases (`ph`), départs et vitesses différents.
 
-## Lieux et fictions
+## Lieux, sciences et fictions
 
 - **Lieu** : le cycle (marée, heure, saison) remplace l'action, mais il faut quand même un **moment fort** au milieu (le mont devient île, la lanterne s'allume, le train arrive) et un chœur de passants qui vit sa journée. Un lieu sans habitants paraît une maquette d'architecte.
+- **Science** : c'est un livre animé d'école, de ceux qu'on manipule pour comprendre. Le processus se lit sans texte : chaque étape a **un geste** (le piston descend, la soupape s'ouvre, la sonde allume son moteur) et **un repère visuel** constant d'un bout à l'autre (même couleur pour le mélange frais, le gaz brûlé, l'ARN messager…). Règles :
+  - **Couleurs codées** : 3 à 5 papiers francs, chacun pour une seule chose (bleu = air frais, orange = combustion, gris = gaz d'échappement). Le reste du décor en tons plus calmes, pour que le code se voie.
+  - **La coupe se montre** : une machine ou un organe en écorché garde ses tranches de carton coupées bien visibles (une autre couleur sur la tranche), comme une maquette de musée ouverte au cutter. Ce qui est derrière la coupe reste plein.
+  - **Les flux sont des objets** : flèches en papier découpé qui glissent le long d'un ruban, petites billes de papier (molécules, gouttes, photons) qui suivent un trajet en boucle (`cyc`), un `ribbon` qui se déroule pour une trajectoire. Jamais de ligne numérique.
+  - **Légendes** : 3 à 6 étiquettes au plus par page, un ou deux mots dans la langue du livre, imprimées à l'encre sur une petite carte crème qui se dresse sur une languette au moment où la partie entre en jeu (`popUp`), reliée à sa partie par un fil (`rod` fin) ou posée à côté. L'étiquette est une `cardPiece` dont le `faceMat` porte une texture canvas (à écrire dans `briques.js`) ; vérifie qu'elle se lit en gros plan et qu'elle ne masque pas le geste.
+  - **Un cycle se répète entier** : un moteur fait 2, 3 ou 4 cycles complets pendant la scène (`cyc(t, n)`), le premier lent pour qu'on suive, les suivants à la vitesse de croisière. Une orbite fait un nombre entier de tours.
+  - **L'espace** : ciel nocturne étoilé (`skyTheatre({ stars })`), planètes en fuseaux (`paperGlobe`) sur des tiges de laiton ou accrochées à la page du ciel (`hangOnSky`), orbites en fils de laiton ou rubans fins posés sur la page, anneaux en disques de papier découpé concentriques et calque, sonde en papier métallisé (`foilMat`) assemblée pièce par pièce. La page du sol devient une table d'astronome (carte du ciel imprimée, repères gravés) plutôt qu'un paysage.
+  - **L'infiniment petit** : un monde à part entière, avec des formes molles (`blob`, `curvedCard`, `crumpleGeo`), des membranes en doubles rubans, des pièces translucides (calque), et la même densité de détails qu'un paysage : une cellule vide est aussi ratée qu'une plage vide.
+  - Les micro-événements restent indispensables : une vésicule qui éclate en confettis, un boulon qui roule, une goutte d'huile, la sonde qui photographie (petit éclair), un mécanicien qui s'essuie le front.
 - **Fiction** : le récit doit se lire sans paroles, en trois temps ; exagère gestes et silhouettes (le loup plus grand, la baleine qui ouvre l'œil). Le merveilleux reste en papier : une créature est un pantin articulé, la magie des paillettes de papier doré et de la lumière, jamais un effet numérique.
 - La palette peut s'éloigner du réel pour un conte (ciel violet, forêt bleu nuit), mais garde des papiers de couleurs franches qui contrastent avec la page crème.

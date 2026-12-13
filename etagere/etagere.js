@@ -1,5 +1,5 @@
 // La bibliothèque : point d'entrée de tous les dioramas.
-// Une bibliothèque en noyer éclairée par des lampes de laiton ; des rayons par famille (événements, lieux, fictions ;
+// Une bibliothèque en noyer éclairée par des lampes de laiton ; des rayons par famille (événements, lieux, sciences, fictions ;
 // les tirages d'essai, fiche.essai, n'y sont pas rangés). Chaque livre est construit à partir de sa fiche (catalogue.json) : dos toilé à nerfs, pièce de titre,
 // lettres et filets dorés ; sa couverture est celle que le moteur a imprimée (./diorama vignettes).
 // N'exécute jamais le code d'un diorama : seulement des fiches et des images.
@@ -14,7 +14,7 @@ import { banc, mesure, Lampes, Flux, liberer, LEGER, TACTILE, alleger } from './
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // les épreuves (fiche.essai : tirages d'essai techniques) ne sont pas rangées sur l'étagère
-const FAMILLES = ['evenement', 'lieu', 'fiction'].map(id => ({ id, ...t.familles[id] }));
+const FAMILLES = ['evenement', 'lieu', 'science', 'fiction'].map(id => ({ id, ...t.familles[id] }));
 const rayonDe = b => b.famille;
 
 // ---------------------------------------------------------------- outils
@@ -97,6 +97,7 @@ const pageMat = (() => { const P = canvas(64, 512), { c } = P, rnd = mulberry32(
 const ORN = {
   evenement: (c, s) => { c.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 - Math.PI / 2, r = k % 2 ? s * .4 : s; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); },
   lieu: (c, s) => { c.beginPath(); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, r = k % 2 ? s * .32 : s; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.lineWidth = s * .12; c.beginPath(); c.arc(0, 0, s * .62, 0, 7); c.stroke(); },
+  science: (c, s) => { c.lineWidth = s * .13; for (let k = 0; k < 3; k++) { c.save(); c.rotate(k * Math.PI / 3); c.beginPath(); c.ellipse(0, 0, s, s * .36, 0, 0, 7); c.stroke(); c.restore(); } c.beginPath(); c.arc(0, 0, s * .2, 0, 7); c.fill(); },
   fiction: (c, s) => { c.beginPath(); c.arc(0, 0, s, .35 * Math.PI, 1.65 * Math.PI); c.arc(s * .42, 0, s * .82, 1.62 * Math.PI, .38 * Math.PI, true); c.closePath(); c.fill(); },
 };
 function spineCanvases(b, SW, SH) {
@@ -348,11 +349,42 @@ function crane(color = '#b8402f') {
   c.scale.setScalar(1.5); c.castShadow = c.receiveShadow = true;
   const g = new THREE.Group(); g.add(c); return g;
 }
+// microscope de laiton à tube incliné (rayon des sciences)
+function microscope() {
+  const g = new THREE.Group(), iron = new THREE.MeshPhysicalMaterial({ color: '#1d1f22', roughness: .35, clearcoat: .6, metalness: .3 });
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(.075, .085, .02, 3), iron); foot.position.y = .01; foot.rotation.y = Math.PI / 6; g.add(foot);
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.014, .016, .12, 16), brass); pillar.position.set(-.03, .08, 0); g.add(pillar);
+  const stage = new THREE.Mesh(new THREE.BoxGeometry(.09, .008, .08), iron); stage.position.set(.005, .1, 0); g.add(stage);
+  const slide = new THREE.Mesh(new THREE.BoxGeometry(.07, .002, .022), new THREE.MeshPhysicalMaterial({ color: '#dfeeea', roughness: .05, transparent: true, opacity: .5 })); slide.position.set(.005, .105, 0); g.add(slide);
+  const mirror = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .004, 24), new THREE.MeshPhysicalMaterial({ color: '#e8eef0', metalness: 1, roughness: .05 })); mirror.position.set(.005, .05, 0); mirror.rotation.z = .5; g.add(mirror);
+  const arm = new THREE.Group(); arm.position.set(-.03, .14, 0); arm.rotation.z = -.32; g.add(arm);
+  const tube = lathe([[0, -.02], [.02, -.02], [.014, 0], [.017, .01], [.017, .19], [.021, .2], [.021, .215], [.013, .225], [0, .225]], brass, 28); tube.position.x = .035; arm.add(tube);
+  const knob = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .055, 20), brassDark); knob.rotation.x = Math.PI / 2; knob.position.set(.0, .09, 0); arm.add(knob);
+  const link = new THREE.Mesh(new THREE.BoxGeometry(.04, .03, .014), brass); link.position.set(.016, .09, 0); arm.add(link);
+  return shadowAll(g);
+}
+// planétaire de laiton : soleil doré, planètes sur leurs bras, qui tourne lentement (rayon des sciences)
+function orrery() {
+  const g = new THREE.Group(), wood = woodMat(71, 'x', [1, 1], { base: '#3b2213' });
+  g.add(lathe([[0, 0], [.13, 0], [.13, .02], [.1, .035], [0, .035]], wood));
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(.007, .009, .2, 12), brass); mast.position.y = .135; g.add(mast);
+  const top = new THREE.Group(); top.position.y = .24; g.add(top);
+  top.add(new THREE.Mesh(new THREE.SphereGeometry(.038, 28, 18), new THREE.MeshPhysicalMaterial({ color: '#f0c050', metalness: .9, roughness: .25, emissive: '#5a3a08', emissiveIntensity: .4 })));
+  [[.08, .012, '#9a8f86', 0, -.01], [.13, .019, '#3d6fa8', 2.2, -.03], [.19, .016, '#b4553a', 4.1, -.05], [.26, .028, '#c8a77a', 5.4, -.07]].forEach(([r, s, c, a, dy]) => {
+    const p = new THREE.Group(); p.rotation.y = a; top.add(p);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(.0035, .0035, r, 8), brass); bar.rotation.z = Math.PI / 2; bar.position.set(r / 2, dy, 0); p.add(bar);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(.003, .003, -dy + .001, 8), brass); rod.position.set(r, dy / 2, 0); if (dy) p.add(rod);
+    const pl = new THREE.Mesh(new THREE.SphereGeometry(s, 20, 14), new THREE.MeshPhysicalMaterial({ color: c, roughness: .5, clearcoat: .4 })); pl.position.set(r, 0, 0); p.add(pl);
+  });
+  g.userData.spin = top;
+  return shadowAll(g);
+}
 // le décor de chaque rayon : [largeur, fabrique, décalage en profondeur, rotation], posé de droite à gauche
 const grand = (mk, k) => () => { const o = mk(); o.scale.setScalar(k); return o; };
 const DECOR = {
   evenement: [[.95, pile, -.1], [.4, grand(hourglass, 1.25), 0], [.5, grand(inkwell, 1.4), .02, -.6]],
   lieu: [[.7, globe, 0], [.95, grand(scrolls, 1.3), -.08, .15], [.6, grand(magnifier, 1.5), .06, .5]],
+  science: [[1.05, grand(orrery, 2), -.04], [.5, grand(microscope, 2.3), .04, -.5], [.6, grand(magnifier, 1.5), .1, .9]],
   fiction: [[.4, grand(candle, 1.15), 0], [.6, grand(crystalBall, 1.5), -.04], [.8, grand(crane, 1.9), .04, .7]],
 };
 function plate(text, sub) {      // plaque de laiton gravée sur le chant du rayon

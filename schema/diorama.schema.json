@@ -46,6 +46,7 @@
       "enum": [
         "evenement",
         "lieu",
+        "science",
         "fiction"
       ]
     },
@@ -58,7 +59,7 @@
         "integer",
         "null"
       ],
-      "description": "année pour le tri chronologique (négative avant notre ère) ; null pour une fiction hors du temps"
+      "description": "année pour le tri chronologique (négative avant notre ère) ; null pour une fiction ou un sujet scientifique hors du temps"
     },
     "lieu": {
       "type": "string"

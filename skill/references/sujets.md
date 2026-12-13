@@ -1,7 +1,7 @@
 # Catalogue de sujets
 
-Trois familles : **événements**, **lieux emblématiques**, **fictions**. Chaque entrée : **sujet, lieu ou moment** — ce que montre la maquette · *Action / Cycle / Récit :* ce qui se joue entre `build` et `press` · micro-événements.
-La remise à zéro est automatique (la page se relève, presse le décor, la page de fin apparaît et le livre se referme) : l'action peut finir n'importe où sur la page, pourvu que tout soit posé. Prévois pour chaque sujet sa page de fin : « Épilogue » (événement), « Le saviez-vous ? » (lieu), « Fin » (fiction).
+Quatre familles : **événements**, **lieux emblématiques**, **sciences**, **fictions**. Chaque entrée : **sujet, lieu ou moment** — ce que montre la maquette · *Action / Cycle / Processus / Récit :* ce qui se joue entre `build` et `press` · micro-événements.
+La remise à zéro est automatique (la page se relève, presse le décor, la page de fin apparaît et le livre se referme) : l'action peut finir n'importe où sur la page, pourvu que tout soit posé. Prévois pour chaque sujet sa page de fin : « Épilogue » (événement), « Le saviez-vous ? » (lieu), « Comment ça marche ? » (science), « Fin » (fiction).
 Choisis 4 options variées à proposer (en général au moins une par famille) ; l'utilisateur peut toujours en proposer une autre.
 
 ## Traduire un objet en papier
@@ -22,6 +22,15 @@ Choisis 4 options variées à proposer (en général au moins une par famille) ;
 | jour → nuit, saisons | `look(t)` (lumière, ciel, `glow` des fenêtres) ; feuillages qui changent de couleur par cartes superposées qui se rabattent |
 | créature (dragon, géant, loup, baleine) | pantin articulé à attaches parisiennes, comme `puppet` / `barnAnimal` : corps en cartes, écailles ou plumes en `cardPiece` superposées, ailes en `curvedCard` |
 | magie, lumière surnaturelle | `glowMat`, étincelles en petites cartes dorées (`foilMat`), fumée colorée `paperSmoke` |
+| planète, lune, étoile | `paperGlobe` (fuseaux imprimés : bandes de Saturne, taches de Jupiter, continents) sur une tige de laiton, ou accrochée au ciel par `hangOnSky` |
+| anneaux, orbite, trajectoire | anneaux = disques découpés concentriques de teintes voisines, calque translucide entre eux ; orbite = fil de laiton (`rod` en arcs) ou `ribbon` fin qui se déroule derrière la sonde |
+| sonde, satellite, télescope | assemblage `foilMat` (or et aluminium), parabole en `curvedCard`, mâts en `rod`, panneaux en `cardPiece` quadrillés qui se déplient sur charnières |
+| machine en coupe (moteur, pompe, horloge) | écorché : carter en patron ouvert, tranches de coupe d'une autre couleur ; piston, bielle, vilebrequin et cames en cartes reliées par des attaches parisiennes (`bradMat`) qui tournent vraiment ; engrenages = `cardPiece` dentées (`zigzag` en couronne) qui engrènent |
+| flux (gaz, sang, eau, courant, sève) | billes de papier ou petites cartes de couleur codée qui suivent un trajet en boucle (`cyc`), flèches découpées qui glissent |
+| explosion, combustion, réaction | éclat en étoile de cartes `zigzag` jaune et orange qui jaillit et se replie en saccadé, `glowMat` |
+| cellule, organe, microbe | membranes en doubles rubans souples, organites en `blob` et `curvedCard` empilés, calque pour le translucide, molécules en perles de papier ; vue en coupe, comme une demi-orange |
+| coupe géologique, volcan, nappe | strates en couches de carton de couleurs franches posées sur la tranche, magma en ruban orange qui monte |
+| onde, lumière, son | ruban ondulé en zigzag qui avance, faisceau de bandes de calque jaune |
 | intérieur (salle, atelier, grotte) | maquette en coupe : trois murs à charnières, plafond absent ou ajouré, lumière par les fenêtres |
 
 # Événements
@@ -95,6 +104,37 @@ Contes, mythes, légendes, œuvres du domaine public et scènes originales. Une 
 43. **Le roi Arthur et l'épée dans le rocher** — cour d'église, tournoi en arrière-plan. *Récit :* les chevaliers échouent un à un, l'écuyer Arthur tire l'épée, tout le monde s'agenouille. · Bannières, chevaux, marchand de tourtes, chien qui vole un gant.
 44. **Scène originale : la ville-lanterne sur le dos d'une tortue géante** — exemple de fiction inventée. *Récit :* la tortue se réveille et avance, les lanternes s'allument une à une, elle s'arrête au bord d'une mer de nuages. · Marchands de lanternes, poissons volants, enfant au bord du toit.
 
+# Sciences
+
+Un **processus** qu'on comprend en le regardant : un cycle qui se répète ou un enchaînement d'étapes, chacune avec son geste. Choisis le point de vue de la maquette (coupe, modèle réduit d'un système trop grand, agrandissement de l'invisible) et son échelle ; la page de fin dit ce qui a été simplifié.
+
+## Espace
+
+45. **La mission Cassini-Huygens vers Saturne** — 1997-2017. Table d'astronome étoilée, Saturne en fuseaux avec ses anneaux découpés, Titan orangé, la sonde en feuille d'or. *Processus :* la sonde arrive en spirale, se glisse entre les anneaux, largue Huygens qui descend sous parachute vers Titan ; plusieurs pages possibles (lancement et assistances gravitationnelles, arrivée, Huygens, plongée finale de 2017). · Encelade qui crache ses geysers de glace, une petite lune bergère qui sculpte un anneau, la Terre en point bleu au loin, la sonde qui photographie (éclair).
+46. **Le système solaire en planétaire** — mécanique céleste. Planétaire de laiton et de papier, planètes sur leurs bras. *Processus :* les planètes tournent à leurs vitesses relatives (Mercure fait plusieurs tours quand Mars en fait un), les saisons de la Terre via son axe incliné. · Comète qui passe et perd sa queue en confettis, lune qui montre ses phases, ceinture d'astéroïdes en boulettes.
+47. **Les phases de la Lune et les éclipses** — Soleil, Terre et Lune sur leurs tiges. *Processus :* la Lune tourne, ses phases s'impriment sur un calendrier de papier ; à un tour, l'ombre la couvre (éclipse de Lune rouge cuivre). · Marée qui monte sur une plage miniature, chouette qui regarde, astronome à sa lunette.
+48. **Le télescope James Webb se déplie** — en route vers le point L2, 2022. *Processus :* le pare-soleil en cinq couches se déplie, les miroirs dorés hexagonaux s'ouvrent comme des pétales (le pliage est le spectacle). · Galaxies lointaines qui apparaissent dans le ciel, Terre et Lune qui s'éloignent, ventilateur de propulseur.
+
+## Machines et techniques
+
+49. **Le moteur à explosion à quatre temps** — coupe d'un moteur de voiture. Bloc en écorché, piston, bielle, vilebrequin, soupapes et arbre à cames sur attaches parisiennes. *Processus :* admission (mélange bleu), compression, étincelle et explosion (éclat orange), échappement (gris) ; un cycle lent puis trois à la vitesse de croisière, la roue entraînée tourne. · Bougie qui crépite, goutte d'huile, mécanicien dans un coin avec sa clé, fumée au pot d'échappement.
+50. **La machine à vapeur de Watt** — atelier vers 1780. *Processus :* chaudière, cylindre, balancier qui monte et descend, volant d'inertie et régulateur à boules qui s'écartent. · Chauffeur qui pellette le charbon, chat qui se chauffe, sifflet de vapeur.
+51. **Une écluse sur un canal** — péniche qui monte. *Processus :* la péniche entre, les portes se ferment, l'eau monte par couches, les portes amont s'ouvrent, elle repart. · Éclusier à la manivelle, cheval de halage, canards, linge sur la péniche.
+52. **Le cœur d'une horloge mécanique** — mouvement en coupe. *Processus :* le poids descend, les engrenages tournent, l'échappement à ancre bat la seconde, la sonnerie frappe l'heure. · Coucou qui sort, araignée sur une roue, horloger à la loupe.
+
+## Le vivant
+
+53. **L'intérieur d'une cellule animale** — vue en coupe. Membrane, noyau et ses pores, réticulum en rubans plissés, appareil de Golgi en piles de disques, mitochondries, ribosomes en perles. *Processus :* un ARN messager sort du noyau, un ribosome fabrique une protéine, le Golgi l'emballe, une vésicule la livre à la membrane qui s'ouvre. · Mitochondrie qui « respire », vésicules qui éclatent en confettis, cytosquelette qui vibre, virus qui frappe à la porte.
+54. **La photosynthèse dans une feuille** — coupe d'une feuille au soleil. *Processus :* la lumière entre, les chloroplastes s'allument, l'eau monte par les nervures, le CO₂ entre par les stomates qui s'ouvrent, l'oxygène sort en bulles, le sucre descend. · Puceron, goutte de rosée, abeille qui passe, stomates qui se ferment le soir.
+55. **Le voyage d'un globule rouge** — cœur et poumons en coupe stylisée. *Processus :* le globule entre dans l'oreillette, les valves claquent, il part aux poumons et change de couleur (sombre → rouge vif), revient et repart vers le corps. Ton de planche anatomique, rien de réaliste. · Globules blancs en patrouille, plaquettes, valves qui battent en rythme.
+56. **La pollinisation et la vie d'une ruche** — prairie et ruche en coupe. *Processus :* l'abeille butine, le pollen colle, elle rentre, danse pour indiquer la fleur, les alvéoles se remplissent de miel. · Reine pondeuse, faux bourdon paresseux, papillon, frelon refoulé.
+
+## La Terre
+
+57. **Le cycle de l'eau** — un paysage de la mer au sommet, en coupe. *Processus :* évaporation, nuage qui grossit, pluie puis neige, ruissellement, nappe souterraine, retour à la mer. · Arc-en-ciel, grenouille, moulin à eau, pêcheur sous la pluie.
+58. **Un volcan en coupe** — Stromboli ou un volcan type. *Processus :* le magma monte dans la cheminée, la pression gonfle, éruption (bombes de papier, panache), la lave coule et refroidit en croûte sombre. · Village au pied, chèvres qui s'éloignent, sismographe qui gratte son papier, vulcanologue en combinaison.
+59. **La dérive des continents** — un globe qui s'ouvre. *Processus :* la Pangée se fragmente, l'Atlantique s'ouvre, l'Himalaya se plisse (les couches de carton se froissent en montagnes). · Dinosaures qui changent d'époque, fossiles dans les strates, volcans de dorsale.
+
 # Pour un sujet proposé par l'utilisateur
 
-Range-le dans une famille et remplis la même fiche avant de coder : sujet, lieu, moment (date et heure, époque ou monde inventé), ce que montre la maquette (un instant fort, un cycle ou une scène en trois temps), 4 à 8 micro-événements, tonalité, page de fin. Si le sujet est trop étendu, réduis-le à un lieu et un moment.
+Range-le dans une famille et remplis la même fiche avant de coder : sujet, lieu, moment (date et heure, époque ou monde inventé), ce que montre la maquette (un instant fort, un cycle, un processus en étapes ou une scène en trois temps ; pour la science, aussi le point de vue et l'échelle), 4 à 8 micro-événements, tonalité, page de fin. Si le sujet est trop étendu, réduis-le à un lieu et un moment.

@@ -13,6 +13,7 @@ const T = {
     familles: {
       evenement: { nom: 'Événements', un: 'Événement', sous: 'l’histoire en miniature', vide: 'Aucun événement pour l’instant' },
       lieu: { nom: 'Lieux', un: 'Lieu', sous: 'monuments et paysages', vide: 'Les premiers lieux arrivent bientôt' },
+      science: { nom: 'Sciences', un: 'Science', sous: 'machines, vivant et cosmos', vide: 'Les premières expériences arrivent bientôt' },
       fiction: { nom: 'Fictions', un: 'Fiction', sous: 'contes, mythes et inventions', vide: 'Aucune fiction pour l’instant' },
     },
     livres: n => n ? `${n} livre${n > 1 ? 's' : ''}` : 'vide', rayonVide: 'Rayon vide', nRayons: k => `${k} rayons`,
@@ -37,6 +38,7 @@ const T = {
     familles: {
       evenement: { nom: 'Events', un: 'Event', sous: 'history in miniature', vide: 'No events yet' },
       lieu: { nom: 'Places', un: 'Place', sous: 'monuments and landscapes', vide: 'The first places are coming soon' },
+      science: { nom: 'Science', un: 'Science', sous: 'machines, life and the cosmos', vide: 'The first experiments are coming soon' },
       fiction: { nom: 'Fiction', un: 'Fiction', sous: 'tales, myths and inventions', vide: 'No fiction yet' },
     },
     livres: n => n ? `${n} book${n > 1 ? 's' : ''}` : 'empty', rayonVide: 'Empty shelf', nRayons: k => `${k} shelves`,

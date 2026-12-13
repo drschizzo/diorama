@@ -4,7 +4,7 @@ Mini-dioramas animés en boucle, construits en papier procédural avec Three.js 
 
 Un livre peut avoir une seule double page ou plusieurs (`timeline({ pages })` puis `page(n)` : chaque page a son monde, se construit, se presse puis bascule derrière la reliure).
 
-Trois familles de sujets : **événements** historiques, **lieux** emblématiques (animés par un cycle : marée, heure, saison) et **fictions** (contes, mythes, domaine public, scènes originales).
+Quatre familles de sujets : **événements** historiques, **lieux** emblématiques (animés par un cycle : marée, heure, saison), **sciences** (un processus qu'on comprend en le regardant : mission spatiale, machine en coupe, intérieur d'une cellule, phénomène naturel) et **fictions** (contes, mythes, domaine public, scènes originales).
 
 ```
 diorama                 raccourci : ./diorama <commande> [nom] [options]

@@ -2,7 +2,7 @@
   "name": "diorama",
   "private": true,
   "type": "module",
-  "description": "Dioramas en papier procédural (Three.js) : événements, lieux et fictions — moteur commun, skill Claude et dioramas réalisés.",
+  "description": "Dioramas en papier procédural (Three.js) : événements, lieux, sciences et fictions — moteur commun, skill Claude et dioramas réalisés.",
   "scripts": {
     "serve": "./diorama serve"
   },
