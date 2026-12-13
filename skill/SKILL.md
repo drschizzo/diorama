@@ -121,7 +121,7 @@ Chaque diorama a une fiche (format : `<projet>/schema/diorama.schema.json`). C'e
 - `id` = nom du dossier ; `titre` (60 caractères au plus, frappé sur la couverture et le dos) ; `sousTitre` (lieu et date, ou accroche) ;
 - `famille` : `evenement`, `lieu` ou `fiction` (c'est le rayon de la bibliothèque) ; `date` (lisible) et `annee` (entier, négatif avant notre ère, `null` pour une fiction hors du temps : sert au tri) ; `lieu` ;
 - `resume` : deux ou trois phrases sur ce que montre le livre, au présent ;
-- `version` du diorama (1.0.0, augmentée à chaque correction publiée) ; `auteur` (l'identifiant GitHub de l'auteur), `licence` (`CC-BY-4.0`, `CC-BY-SA-4.0` ou `CC0-1.0`), `langue` (code ISO 639-1 : celle du livre, de ses textes imprimés et de la fiche) ; `moteur` (version figée `x.y.z`, ou `dev` : se change avec `./diorama moteur <nom> <version>`, qui régénère aussi le lecteur) ;
+- `version` du diorama (1.0.0, augmentée à chaque correction publiée) ; `auteur` (l'identifiant GitHub de l'auteur), `licence` (`MIT` par défaut ; sinon `CC-BY-4.0`, `CC-BY-SA-4.0` ou `CC0-1.0`), `langue` (code ISO 639-1 : celle du livre, de ses textes imprimés et de la fiche) ; `moteur` (version figée `x.y.z`, ou `dev` : se change avec `./diorama moteur <nom> <version>`, qui régénère aussi le lecteur) ;
 - `livre` : `toile` et `or` (couleurs `#rrggbb`) ;
 - `affiche.t` : l'instant **à l'écran** (secondes, temps du lecteur, ralenti compris) le plus parlant, quand le décor est construit et l'action en cours, pour l'image d'aperçu ;
 - `traductions` (facultatif) : `{ "en": { titre, sousTitre, resume, date, lieu, tags } }` pour présenter le livre dans la bibliothèque en d'autres langues (elle existe en français et en anglais) ; le livre lui-même reste dans sa langue ;
@@ -182,7 +182,7 @@ Pour cadrer précisément un plan : `./diorama stills <nom> --times 6 --cam x,y,
 ### 7. Publier (seulement si l'utilisateur le demande)
 
 Publier envoie le diorama à la bibliothèque commune (`publication.json` : le dépôt GitHub et le site), où tout le monde pourra le voir : c'est une action publique, **ne la lance jamais sans l'accord explicite de l'utilisateur pour ce diorama-là**.
-1. Prépare la fiche : `auteur` = l'identifiant GitHub de l'utilisateur (`gh api user --jq .login`), `version` (1.0.0 la première fois, augmentée à chaque correction), `licence` (CC-BY-4.0, CC-BY-SA-4.0 ou CC0-1.0 : demande-lui), `langue`, et propose une traduction de la fiche en anglais (ou en français si le livre est dans une autre langue) dans `traductions`.
+1. Prépare la fiche : `auteur` = l'identifiant GitHub de l'utilisateur (`gh api user --jq .login`), `version` (1.0.0 la première fois, augmentée à chaque correction), `licence` (`MIT` par défaut, sans demander ; CC-BY-4.0, CC-BY-SA-4.0 ou CC0-1.0 seulement si l'utilisateur le demande), `langue`, et propose une traduction de la fiche en anglais (ou en français si le livre est dans une autre langue) dans `traductions`.
 2. `./diorama vignettes <nom>` si la scène a changé depuis les derniers aperçus.
 3. `./diorama publier <nom>` : vérifie tout (fiche, moteur figé, fichiers, imports, code sans réseau ni stockage, aperçus à jour, audit, boucle) puis affiche ce qui partirait, **sans rien envoyer**. Corrige ce qui est signalé.
 4. Montre ce résumé à l'utilisateur et demande-lui de confirmer. Après son « oui » : `./diorama publier <nom> --oui`. La commande ouvre une pull request sur la bibliothèque (depuis une copie du dépôt sur son compte GitHub) ; donne-lui le lien. Le livre sera en ligne quand un mainteneur l'aura acceptée.

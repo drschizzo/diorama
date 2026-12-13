@@ -75,11 +75,12 @@
     },
     "licence": {
       "enum": [
+        "MIT",
         "CC-BY-4.0",
         "CC-BY-SA-4.0",
         "CC0-1.0"
       ],
-      "description": "licence du diorama (identifiant SPDX) : CC-BY-4.0, CC-BY-SA-4.0 ou CC0-1.0"
+      "description": "licence du diorama (identifiant SPDX) : MIT par défaut, ou CC-BY-4.0, CC-BY-SA-4.0, CC0-1.0"
     },
     "langue": {
       "type": "string",
