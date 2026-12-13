@@ -21,7 +21,7 @@ const INTERDITS = [
   [/document\.cookie|localStorage|sessionStorage|indexedDB/, 'stockage du navigateur'], [/\beval\s*\(|new\s+Function\s*\(/, 'eval / new Function'],
   [/window\.open\s*\(|\btop\.location|parent\.location|postMessage\s*\(/, 'sortie de la page'], [/https?:\/\//, 'adresse externe'],
 ];
-const LIMITE_JS = 1024 * 1024, LIMITE_APERCU = 3 * 1024 * 1024, LIMITE_COULISSES = 6 * 1024 * 1024, LIMITE_PIECE = 2 * 1024 * 1024, MAX_PIECES = 40;
+const LIMITE_JS = 1024 * 1024, LIMITE_APERCU = 3 * 1024 * 1024, LIMITE_COULISSES = 6 * 1024 * 1024, LIMITE_PIECE = 3 * 1024 * 1024, MAX_PIECES = 40;
 // extensions glTF que l'atelier sait lire ; tout le reste (et toute adresse) est refusé
 const GLTF_PERMIS = new Set(['EXT_meshopt_compression', 'KHR_mesh_quantization', 'KHR_materials_emissive_strength', 'KHR_materials_unlit', 'KHR_materials_sheen',
   'KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_ior', 'KHR_materials_specular', 'KHR_texture_transform']);

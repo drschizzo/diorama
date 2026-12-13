@@ -204,7 +204,7 @@ else {
     for (const [i, p] of pieces.entries()) {
       const fichier = `${String(i + 1).padStart(2, '0')}-${slug(p.nom)}.glb`, brut = Buffer.from(p.glb, 'base64');
       const doc = await io.readBinary(new Uint8Array(brut));
-      await doc.transform(dedup(), weld(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }), prune());
+      await doc.transform(dedup(), weld(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }), prune({ keepAttributes: true }));
       const fin = await io.writeBinary(doc);
       fs.writeFileSync(path.join(out, fichier), fin); avant += brut.length; apres += fin.length;
       fiche.pieces.push({ fichier, nom: p.nom, note: p.note || '', t: p.t, page: p.page, taille: p.taille });
@@ -285,7 +285,7 @@ async function exporterCoulisses() {
     if (same(m.map, E.TEX.albedo)) n.map = null;
     if (same(m.normalMap, E.TEX.normal)) n.normalMap = null;
     n.envMap = null; n.onBeforeCompile = () => {};
-    n.userData = { papier: paper ? 1 : 0, lueur: glow.has(m) ? 1 : 0 };
+    n.userData = { papier: paper ? 1 : 0, lueur: glow.has(m) ? 1 : 0, ...(m.sheen ? { sheen: m.sheen } : {}) };   // glTF ne garde pas l'intensité du lustre : le chargeur la remettrait à 1
     if (glow.has(m)) n.emissiveIntensity = 1;
     return n;
   };

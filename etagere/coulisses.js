@@ -87,21 +87,27 @@ function paperDetail(m) {
         float pdFine = texture2D( map, vMapUv * 5.3 + vec2( .37, .11 ) ).r; float pdMacro = texture2D( map, vMapUv * .21 + vec2( .7, .3 ) ).r;
         sampledDiffuseColor.rgb *= ( .62 + .4 * pdFine ) * ( .9 + .12 * pdMacro );`)
       .replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
-        vec3 mapD = texture2D( normalMap, vNormalMapUv * 5.3 + vec2( .37, .11 ) ).xyz * 2.0 - 1.0; mapN = vec3( mapN.xy + mapD.xy * .85, mapN.z );`);
+        vec3 mapD = texture2D( normalMap, vNormalMapUv * 5.3 + vec2( .37, .11 ) ).xyz * 2.0 - 1.0;
+        vec3 mapM = texture2D( normalMap, vNormalMapUv * .23 + vec2( .13, .51 ) ).xyz * 2.0 - 1.0;
+        mapN = vec3( mapN.xy + mapD.xy * .85 + mapM.xy * 1.6, mapN.z );`);
   };
   return m;
 }
 const sansGrain = m => { m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'papier-imprime'; return m; };
 const paper = (color, o = {}) => paperDetail(new THREE.MeshPhysicalMaterial({ color, map: FIB.albedo, normalMap: FIB.normal, normalScale: new THREE.Vector2(.8, .8),
   roughness: .9, sheen: .35, sheenRoughness: .7, sheenColor: new THREE.Color(0xfff6e8), side: THREE.DoubleSide, ...o }));
-// une pièce exportée : on lui rend son grain (les .glb ne portent que la couleur)
-function habiller(m) {
+// une pièce exportée : on lui rend son grain (les .glb ne portent que la couleur).
+// Une pièce posée en réduction (k < 1) garde un grain de vraie taille : la texture se répète k fois moins.
+const fibres = new Map();
+const fibresA = k => { if (k === 1) return FIB; if (!fibres.has(k)) { const c = t => { const x = t.clone(); x.repeat.multiplyScalar(k); PARTAGE.add(x); return x; }; fibres.set(k, { albedo: c(FIB.albedo), normal: c(FIB.normal) }); } return fibres.get(k); };
+function habiller(m, k = 1) {
   if (m.userData.papier) {
-    let detail = false;
-    if (!m.map) { m.map = FIB.albedo; detail = true; }
-    if (!m.normalMap) { m.normalMap = FIB.normal; m.normalScale = new THREE.Vector2(.8, .8); }
+    let detail = false; const F = fibresA(k);
+    if (!m.map) { m.map = F.albedo; detail = true; }
+    if (!m.normalMap) { m.normalMap = F.normal; m.normalScale = new THREE.Vector2(.8, .8); }
     if (detail) paperDetail(m);
     if ('sheen' in m && !m.sheen) { m.sheen = .35; m.sheenRoughness = .7; m.sheenColor = new THREE.Color(0xfff6e8); }
+    else if (m.sheen) m.sheen = m.userData.sheen ?? .35;     // glTF perd l'intensité du lustre (le chargeur met 1 : un voile blanc sur les couleurs)
   }
   if (m.userData.lueur) m.emissiveIntensity = .7;
   m.side = THREE.DoubleSide; m.needsUpdate = true;
@@ -269,7 +275,7 @@ const cvs = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(1.5, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;     // le rendu du moteur : les couleurs des pièces restent celles de leur livre
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#0b0806'); scene.fog = new THREE.Fog('#0b0806', 6, 14);
 { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .2; }
 const FOV = 30, camera = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, .01, 40);
@@ -279,8 +285,8 @@ const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
 { const setSize = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => setSize(Math.ceil(w / 2), Math.ceil(h / 2)); gtao.setSize(innerWidth, innerHeight); }   // occlusion à demi-résolution gtao.updateGtaoMaterial({ radius: .12, distanceExponent: 1.4, thickness: .5, scale: 1, samples: 16 }); composer.addPass(gtao);
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .18, .5, .93));
 composer.addPass(new OutputPass());
-scene.add(new THREE.HemisphereLight('#ffe2bd', '#2a1c12', .35));
-const fill = new THREE.DirectionalLight('#ffd9a8', .35); fill.position.set(-3, 5, 6); scene.add(fill);
+scene.add(new THREE.HemisphereLight('#fff1e0', '#2a1c12', .35));          // lumière à peine chaude : les couleurs des pièces restent les leurs
+const fill = new THREE.DirectionalLight('#fff0dc', .35); fill.position.set(-3, 5, 6); scene.add(fill);
 const controls = new OrbitControls(camera, cvs); controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = .08; controls.enablePan = false; controls.autoRotateSpeed = .7;
 
 const ui = { noir: document.getElementById('noir'), msg: document.querySelector('#noir .msg'), filet: document.querySelector('#noir .filet'),
@@ -355,7 +361,7 @@ const kraftMat = paper(kraft), ficelleMat = new THREE.MeshStandardMaterial({ col
 const PARTAGE = new Set([FIB.albedo, FIB.normal, kraftMat, ficelleMat, pinceMat, brass, steel]);
 const colisGeo = new THREE.BoxGeometry(1, 1, 1);
 // lampes : deux projecteurs à ombre pour tout l'établi, qui suivent le plateau regardé
-const lampes = new Lampes(scene, 2, () => { const sp = new THREE.SpotLight('#ffd7a0', 0, 6, .75, .75, 1.4); sp.castShadow = true; sp.shadow.mapSize.set(2048, 2048); sp.shadow.bias = -.0002; sp.shadow.normalBias = .01; sp.shadow.radius = 3; return sp; });
+const lampes = new Lampes(scene, 2, () => { const sp = new THREE.SpotLight('#ffe9cc', 0, 6, .75, .75, 1.4); sp.castShadow = true; sp.shadow.mapSize.set(2048, 2048); sp.shadow.bias = -.0002; sp.shadow.normalBias = .01; sp.shadow.radius = 3; return sp; });
 
 function construire(lots) {
   const longueur = disposer(lots), x0 = -.6, x1 = longueur + .6, L = x1 - x0, front = Math.max(.6, ...plateaux.map(p => p.zMax)) + .26;            // une bande devant pour les outils
@@ -402,7 +408,7 @@ async function garnir(i) {
   for (const it of pl.items) {
     if (!it.obj) continue;
     const g = new THREE.Group(); g.add(it.obj); g.position.copy(it.pos); g.position.y = .004; it.obj.scale.setScalar(it.k); G.add(g);
-    it.obj.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; for (const m of [].concat(o.material)) habiller(m); o.userData.piece = it; } });
+    it.obj.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; for (const m of [].concat(o.material)) habiller(m, it.k); o.userData.piece = it; } });
     it.g = g; it.y0 = .004; it.lift = 0;
     const ch = chevalet(it.p.nom, it.num, it.k); ch.position.copy(it.label); ch.position.y = .004; ch.rotation.y = (rnd() - .5) * .12; G.add(ch);
   }
