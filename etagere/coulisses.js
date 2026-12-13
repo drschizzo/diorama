@@ -304,11 +304,13 @@ async function charger() {
   const cat = banc(await fetch('catalogue.json', { cache: 'no-cache' }).then(r => r.json()), b => b.coulisses);
   const livres = ordonner((cat.livres || []).filter(b => b.coulisses && !b.essai));
   let k = 0; ui.filet.classList.remove('indetermine');
-  const fiches = await Promise.all(livres.map(b => fetch(b.coulisses, { cache: 'force-cache' }).then(r => r.ok ? r.json() : null, () => null)
+  const fiches = await Promise.all(livres.map(b => fetch(b.coulisses + v(b)).then(r => r.ok ? r.json() : null, () => null)
     .then(f => { k++; ui.msg.textContent = C.charge(livres.length, k); ui.filet.style.setProperty('--p', k / livres.length); return f; })));
   return livres.map((b, i) => ({ b, f: fiches[i] })).filter(x => x.f?.pieces?.length);
 }
 
+// la version du livre dans l'adresse : une republication change l'adresse, le navigateur ne ressert pas l'ancienne pièce
+const v = b => b.version ? `?v=${encodeURIComponent(b.version)}` : '';
 // même ordre que l'étagère : par famille ; les événements par date, les autres par titre (sans l'article)
 const FAMS = ['evenement', 'lieu', 'fiction'], familleDe = b => b.famille;
 const cleTitre = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(l'|l’|le |la |les |un |une |the |a |an )/i, '').toLowerCase();
@@ -393,7 +395,7 @@ function construire(lots) {
 async function garnir(i) {
   const pl = plateaux[i], lot = pl.lot, base = lot.b.coulisses.replace(/[^/]+$/, '');
   const [affiche, ...objets] = await Promise.all([lot.b.images?.affiche ? loadTex(lot.b.images.affiche) : null,
-    ...pl.items.map(it => loader.loadAsync(base + it.p.fichier).then(g => g.scene, () => null))]);
+    ...pl.items.map(it => loader.loadAsync(base + it.p.fichier + v(lot.b)).then(g => g.scene, () => null))]);
   const G = new THREE.Group(), rnd = mulberry32(hash(lot.b.id)), front = FRONT;
   pl.items.forEach((it, k) => { it.obj = objets[k]; });
   const cols = palette(pl);
