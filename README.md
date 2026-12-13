@@ -65,7 +65,7 @@ Les chemins `--out` sont relatifs au dossier du diorama.
 `dioramas/` est l'espace de travail de chacun : il n'est pas versionné ici. Les dioramas terminés sont publiés dans la
 bibliothèque commune, où leur code complet sert d'exemple :
 [bibliotheque-dioramas/dioramas](https://github.com/drschizzo/bibliotheque-dioramas/tree/main/dioramas)
-(Premier pas sur la Lune, Exposition universelle de 1889 sur le moteur 0.9.0, la Montgolfière de Versailles,
+(Premier pas sur la Lune, Exposition universelle de 1889, la Montgolfière de Versailles,
 la chute du mur de Berlin, et `essai-trois-pages`, un livre en trois doubles pages). Site :
 https://drschizzo.github.io/bibliotheque-dioramas/
 
