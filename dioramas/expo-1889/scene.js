@@ -51,7 +51,7 @@ import {
   group, onUpdate, dropIn, blockers, popupBook, groundPiece, groundAt, foldHouse, grassTuft, scatter, makeHinge, hillLayers,
   ribbon, skyTheatre, paperSmoke, bake, patches, footprints, rod, curvedCard, tornPiece, litter, ripples, paperFlag, origamiBird,
   puppet, actor, posePuppet, popTree, crumpleGeo, rule, run,
-} from './engine-ancien.js';
+} from 'diorama';   // le moteur, dans la version fixée par la fiche (champ « moteur »)
 import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 
 timeline({ D: 36 });

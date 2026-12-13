@@ -4,39 +4,143 @@
   "title": "Fiche d'un diorama",
   "description": "Métadonnées d'un diorama en papier : lues par scene.js (titre, couleurs du livre) et par l'étagère (catalogue). Ne contient que des données, jamais de code.",
   "type": "object",
-  "required": ["id", "titre", "sousTitre", "famille", "resume", "auteur", "licence", "langue", "livre"],
+  "required": [
+    "id",
+    "titre",
+    "sousTitre",
+    "famille",
+    "resume",
+    "auteur",
+    "licence",
+    "langue",
+    "livre",
+    "moteur"
+  ],
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
-    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "identifiant = nom du dossier, ex. apollo-11" },
-    "titre": { "type": "string", "minLength": 1, "maxLength": 60, "description": "titre frappé sur la couverture et le dos" },
-    "sousTitre": { "type": "string", "maxLength": 90, "description": "lieu et date, ou accroche" },
-    "famille": { "enum": ["evenement", "lieu", "fiction"] },
-    "date": { "type": "string", "description": "date ou époque lisible : « 21 juillet 1969 », « XVᵉ siècle », « il était une fois »" },
-    "annee": { "type": ["integer", "null"], "description": "année pour le tri chronologique (négative avant notre ère) ; null pour une fiction hors du temps" },
-    "lieu": { "type": "string" },
-    "resume": { "type": "string", "minLength": 20, "maxLength": 600, "description": "deux ou trois phrases : ce que montre le livre" },
-    "auteur": { "type": "string", "minLength": 1 },
-    "licence": { "type": "string", "description": "identifiant SPDX, ex. CC-BY-SA-4.0" },
-    "langue": { "type": "string", "pattern": "^[a-z]{2}$" },
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "identifiant = nom du dossier, ex. apollo-11"
+    },
+    "titre": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "description": "titre frappé sur la couverture et le dos"
+    },
+    "sousTitre": {
+      "type": "string",
+      "maxLength": 90,
+      "description": "lieu et date, ou accroche"
+    },
+    "famille": {
+      "enum": [
+        "evenement",
+        "lieu",
+        "fiction"
+      ]
+    },
+    "date": {
+      "type": "string",
+      "description": "date ou époque lisible : « 21 juillet 1969 », « XVᵉ siècle », « il était une fois »"
+    },
+    "annee": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "année pour le tri chronologique (négative avant notre ère) ; null pour une fiction hors du temps"
+    },
+    "lieu": {
+      "type": "string"
+    },
+    "resume": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 600,
+      "description": "deux ou trois phrases : ce que montre le livre"
+    },
+    "auteur": {
+      "type": "string",
+      "minLength": 1
+    },
+    "licence": {
+      "type": "string",
+      "description": "identifiant SPDX, ex. CC-BY-SA-4.0"
+    },
+    "langue": {
+      "type": "string",
+      "pattern": "^[a-z]{2}$"
+    },
+    "moteur": {
+      "type": "string",
+      "pattern": "^(\\d+\\.\\d+\\.\\d+|dev)$",
+      "description": "version du moteur (moteur/versions/<x.y.z>/), ou « dev » pendant qu'on ajoute une brique à moteur/engine.js : `./diorama moteur <nom> <version>`"
+    },
     "livre": {
-      "type": "object", "required": ["toile", "or"], "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "toile",
+        "or"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "toile": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "couleur de la toile de la couverture" },
-        "or": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "couleur de la dorure" },
-        "papier": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
-        "encre": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+        "toile": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "couleur de la toile de la couverture"
+        },
+        "or": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "couleur de la dorure"
+        },
+        "papier": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "encre": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
       }
     },
     "affiche": {
-      "type": "object", "additionalProperties": false, "description": "image d'aperçu rendue par ./diorama vignettes",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "image d'aperçu rendue par ./diorama vignettes",
       "properties": {
-        "t": { "type": "number", "minimum": 0, "description": "instant à l'écran (secondes)" },
-        "cam": { "type": "string", "description": "caméra forcée x,y,z,tx,ty,tz (facultatif)" }
+        "t": {
+          "type": "number",
+          "minimum": 0,
+          "description": "instant à l'écran (secondes)"
+        },
+        "cam": {
+          "type": "string",
+          "description": "caméra forcée x,y,z,tx,ty,tz (facultatif)"
+        }
       }
     },
-    "tags": { "type": "array", "items": { "type": "string" } },
-    "sources": { "type": "array", "items": { "type": "string" }, "description": "références consultées (récits, musées, images)" },
-    "essai": { "type": "boolean", "description": "diorama technique, rangé à part sur l'étagère" }
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "références consultées (récits, musées, images)"
+    },
+    "essai": {
+      "type": "boolean",
+      "description": "diorama technique, rangé à part sur l'étagère"
+    }
   }
 }

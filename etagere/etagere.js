@@ -381,7 +381,7 @@ function showFiche(bk) {
     <p class="resume">${esc(d.resume)}</p>
     <dl>${d.lieu ? `<dt>Lieu</dt><dd>${esc(d.lieu)}</dd>` : ''}<dt>Durée</dt><dd>${fmtDuree(d.duree)}</dd>
       <dt>Livre</dt><dd>${d.pages > 1 ? d.pages + ' doubles pages' : 'une double page'}</dd><dt>Auteur</dt><dd>${esc(d.auteur)}</dd>
-      <dt>Licence</dt><dd>${esc(d.licence)}</dd></dl>
+      <dt>Licence</dt><dd>${esc(d.licence)}</dd><dt>Moteur</dt><dd>version ${esc(d.moteur)}</dd></dl>
     ${d.tags?.length ? `<div class="tags">${d.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
     ${d.sources?.length ? `<details><summary>Sources (${d.sources.length})</summary><ul>${d.sources.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
     <div class="actions"><button id="ouvrir">Ouvrir le livre</button><button id="ranger">Remettre en place</button></div>

@@ -1,6 +1,6 @@
 # API du moteur papier (`engine.js`)
 
-`scene.js` importe ce dont il a besoin depuis `../../moteur/engine.js` (le moteur commun, `<projet>/moteur/engine.js`), appelle `timeline(...)`, construit le monde, règle `LOOK`, puis appelle `run({...})` à la fin.
+`scene.js` importe ce dont il a besoin depuis `'diorama'` (nom nu : l'importmap du lecteur le fait pointer vers `moteur/versions/<version>/engine.js`, ou vers `moteur/engine.js` en mode `dev`, selon le champ `moteur` de la fiche), appelle `timeline(...)`, construit le monde, règle `LOOK`, puis appelle `run({...})` à la fin.
 
 ## Temps et boucle
 

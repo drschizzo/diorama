@@ -1,8 +1,8 @@
-// Moteur figé : cette scène a été écrite pour une version antérieure du moteur commun (../../moteur/engine.js).
-// Moteur « monde de papier » en boucle — générique, réutilisé tel quel d'un événement à l'autre.
+// Moteur « monde de papier » en boucle — générique, réutilisé tel quel d'un sujet à l'autre (événement, lieu, fiction).
 // Un livre animé fermé repose dans le noir ; la couverture s'ouvre, la page de titre tourne, la double page se dresse
-// et le monde se lève du pli ; l'événement historique se joue ; puis la page se relève en pressant le décor, l'épilogue
+// et le monde se lève du pli ; la scène se joue ; puis la page se relève en pressant le décor, la page de fin
 // apparaît et la couverture revient : l'état à t = D est celui de t = 0, la boucle est parfaite.
+// Un livre peut avoir plusieurs doubles pages (timeline({ pages }), page(n)) : chacune se construit, se presse puis bascule.
 // renderAt(t) est une fonction pure du temps : capture image par image et lecture interactive donnent la même chose.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -14,6 +14,11 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// Version du moteur. Une version figée (moteur/versions/<x.y.z>/) ne change plus jamais ; pour engine.js, c'est la
+// prochaine version à figer : augmente-la (ajout de brique → mineure, changement de rendu → majeure) avant ./diorama figer.
+export const VERSION = '1.0.0';
 
 export { THREE };
 export const params = new URLSearchParams(location.search);
@@ -46,12 +51,34 @@ export const TL = {
   build: [5.6, 14.5],      // le monde se construit (chaque pièce se pose, se plie, se dresse)
   press: [27.0, 30.0],     // la page du sol se relève contre le ciel en pressant le décor : l'épilogue apparaît
   close: [32.4, 35.0],     // la couverture revient d'un geste en ramassant toutes les pages : livre fermé
+  slow: 1.6,               // tempo : le film dure D × slow secondes réelles (toutes les dates de la scène sont étirées d'autant).
+                           // 1,6 par défaut : un premier jet écrit « à 36 s » paraît toujours trop pressé. Ne descends pas sous 1,4.
 };
-export function timeline(o) { Object.assign(TL, o); }
+export function timeline(o) {
+  Object.assign(TL, o);
+  if (o.pages) {                  // livre en plusieurs doubles pages : TL.pages = [{ open, build, press, turn }], dates en temps de scène
+    const spec = typeof o.pages === 'number' ? Array(o.pages).fill({}) : o.pages, n = spec.length, out = [];
+    let s = TL.spread[0];
+    spec.forEach((e, k) => {
+      e = typeof e === 'number' ? { len: e } : e || {};
+      const len = e.len ?? (k ? 24 : 26.1);       // de l'ouverture de la double page à la fin du pressage
+      const open = e.open ?? [s, s + 2], build = e.build ?? [open[0] + 1.7, open[0] + 10.6], press = e.press ?? [s + len - 3, s + len];
+      const pg = { open, build, press };
+      if (k < n - 1) { pg.turn = e.turn ?? [press[1] + 2.4, press[1] + 4.4]; s = pg.turn[1] + .2; }
+      out.push(pg);
+    });
+    TL.pages = out; TL.spread = out[0].open; TL.build = out[0].build; TL.press = out[0].press;
+    const pe = out[n - 1].press[1];
+    if (!o.close) TL.close = [pe + 2.4, pe + 5];
+    if (!o.D) TL.D = TL.close[1] + 1;
+  }
+}
+// fenêtres de chaque double page ; un livre d'une seule page reprend spread / build / press
+export const pagesTL = () => TL.pages || [{ open: TL.spread, build: TL.build, press: TL.press }];
 // temps stop-motion (12 i/s) pour pantins et mécanismes
 // temps saccadé à 12 i/s, pour les GESTES uniquement (membres, ailes, hélices, vagues, flammes) ;
 // jamais pour une trajectoire : un objet qui traverse l'écran par paliers paraît buggé, pas stop-motion
-export const step12 = t => Math.floor(t * 12) / 12;
+export const step12 = t => { const k = 12 * (TL.slow || 1); return Math.floor(t * k) / k; };   // 12 poses par seconde RÉELLE, quel que soit le tempo
 // phase 0..1 d'un phénomène qui fait n cycles entiers par boucle
 export const cyc = (t, n = 1) => mod(t / TL.D * n, 1);
 // sinus « d'environ rate rad/s », arrondi à un nombre entier de cycles par boucle → raccord parfait
@@ -83,7 +110,11 @@ document.body.appendChild(renderer.domElement);
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 export const camera = new THREE.PerspectiveCamera(34, W / H, 0.07, 60);   // near assez loin : précision de profondeur pour les pièces fines superposées
-export const world = new THREE.Group(); scene.add(world);
+export let world = new THREE.Group(); scene.add(world);
+// ---- doubles pages : chaque page a son monde, ses couches de sol, ses obstacles et son ciel. page(n) les rend courants
+// pendant la construction ; chaque animation (onUpdate) se rejoue ensuite dans le contexte de la page qui l'a créée.
+export const PAGES = [{ world, hill: null, block: null, skyMat: null, y: 0 }];
+let curPage = 0;
 
 // ================================================================ textures de papier procédurales
 function makePaperTextures() {
@@ -174,8 +205,9 @@ export function paperDetail(m) {
 // et de sa tranche gardée par sommet). Même rendu, un seul appel de dessin au lieu de dizaines : indispensable dès
 // qu'une maquette compte des centaines de pièces. skip = sous-groupes animés à laisser tels quels (bras, charnières…).
 let BAKED = null;
-export function bake(root, { skip = [] } = {}) {
+export function bake(root, { skip = [], metal = 0 } = {}) {
   BAKED = BAKED || paperMat('#ffffff', { vertexColors: true });
+  const bakedMat = metal ? foilMat('#ffffff', { vertexColors: true, metal }) : BAKED;
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert(), geos = [], drop = [], skipSet = new Set(skip), rel = new THREE.Matrix4();
   const walk = o => {
@@ -183,7 +215,7 @@ export function bake(root, { skip = [] } = {}) {
       if (skipSet.has(c)) continue;
       if (c.isMesh && c.visible) {
         const mats = Array.isArray(c.material) ? c.material : [c.material];
-        if (mats.every(m => m.userData.paper)) {
+        if (mats.every(m => m.userData.paper || (metal && m.userData.foil))) {
           const g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone(), n = g.attributes.position.count, col = new Float32Array(n * 3);
           const grs = g.groups.length ? g.groups : [{ start: 0, count: n, materialIndex: 0 }];
           for (const gr of grs) { const cc = (mats[gr.materialIndex || 0] || mats[0]).color; for (let i = gr.start; i < Math.min(n, gr.start + gr.count); i++) col.set([cc.r, cc.g, cc.b], i * 3); }
@@ -200,7 +232,7 @@ export function bake(root, { skip = [] } = {}) {
   walk(root);
   if (geos.length < 2) return null;
   drop.forEach(o => o.parent.remove(o));
-  const m = new THREE.Mesh(mergeGeometries(geos), BAKED); m.castShadow = m.receiveShadow = true; root.add(m);
+  const m = new THREE.Mesh(mergeGeometries(geos), bakedMat); m.castShadow = m.receiveShadow = true; root.add(m);
   return m;
 }
 // tranche du carton : plus claire (âme blanche)
@@ -208,6 +240,17 @@ export function edgeMat(color) { return paperMat('#' + new THREE.Color(color).le
 export const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
 export const jitter = (hex, amt = .05) => '#' + new THREE.Color(hex).offsetHSL(R(-amt, amt) * .2, R(-amt, amt), R(-amt, amt)).getHexString();
 export const bradMat = new THREE.MeshStandardMaterial({ color: 0xd4ad55, metalness: .85, roughness: .3 });
+// papier métallisé (feuille d'or, d'argent, papier aluminium froissé) : reflète une petite pièce d'atelier
+let ENV = null;
+export function foilMat(color, { metal = .6, rough = .38, vertexColors = false } = {}) {
+  const key = 'foil' + color + metal + rough + vertexColors;
+  if (matCache.has(key)) return matCache.get(key);
+  if (!ENV) { const pm = new THREE.PMREMGenerator(renderer); ENV = pm.fromScene(new RoomEnvironment(), .04).texture; }
+  const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(color), map: TEX.albedo, normalMap: TEX.normal, normalScale: new THREE.Vector2(.45, .45),
+    roughness: rough, metalness: metal, envMap: ENV, envMapIntensity: .55, side: THREE.DoubleSide, vertexColors });
+  paperDetail(m); m.userData.foil = !vertexColors;
+  matCache.set(key, m); return m;
+}
 export const glowMats = [];      // matériaux émissifs (fenêtres, lanternes) : allumés via LOOK.glow
 export const glowMat = (color = 0xffa850) => { const m = new THREE.MeshStandardMaterial({ color: 0x2b2633, emissive: new THREE.Color(color), emissiveIntensity: 0, roughness: .9 }); glowMats.push(m); return m; };
 
@@ -364,8 +407,8 @@ export const group = (parent = world) => { const g = new THREE.Group(); parent.a
 
 // ================================================================ animation
 const updaters = [];
-export const onUpdate = f => updaters.push(f);
-export const blockers = [];      // cercles {x, z, r} évités par les éléments éparpillés (arbres, herbes)
+export const onUpdate = f => { f.pg = curPage; updaters.push(f); };
+export let blockers = [];      // cercles {x, z, r} évités par les éléments éparpillés (arbres, herbes)
 export const isFree = (x, z, pad = 0) => !blockers.some(b => Math.hypot(x - b.x, z - b.z) < b.r + pad);
 
 // chute d'une feuille de papier : l'objet descend en se balançant 
@@ -411,17 +454,16 @@ export const BOOK = {
 const HALF_PI = Math.PI / 2;
 // angles des couches (rad) : 0 = couchée vers +z (livre fermé), π/2 = debout, π = couchée derrière la reliure
 export function bookAngles(t) {
-  const e = easeInOut;
+  const e = easeInOut, P = pagesTL(), n = P.length;
+  const turn = k => k < n - 1 && P[k].turn ? HALF_PI * e(prog(t, ...P[k].turn)) : 0;      // la double page lue bascule derrière la reliure
+  let skies = P.map((p, k) => HALF_PI * e(prog(t, ...p.open)) + turn(k));
+  let leaves = P.map((p, k) => HALF_PI * e(prog(t, ...p.press)) + turn(k));
+  let cover = Math.PI * e(prog(t, ...TL.cover)), fly = Math.PI * e(prog(t, ...TL.flyleaf));
   if (t >= TL.close[0]) {                                  // la couverture revient et ramasse toutes les pages d'un geste
     const c = Math.PI * (1 - e(prog(t, ...TL.close)));
-    return { cover: c, fly: Math.min(Math.PI, c), sky: Math.min(HALF_PI, c), leaf: Math.min(HALF_PI, c) };
+    cover = c; fly = Math.min(Math.PI, c); skies = skies.map(v => Math.min(v, c)); leaves = leaves.map(v => Math.min(v, c));
   }
-  return {
-    cover: Math.PI * e(prog(t, ...TL.cover)),
-    fly: Math.PI * e(prog(t, ...TL.flyleaf)),
-    sky: HALF_PI * e(prog(t, ...TL.spread)),
-    leaf: HALF_PI * e(prog(t, ...TL.press)),
-  };
+  return { cover, fly, sky: skies[0], leaf: leaves[0], skies, leaves };
 }
 // ---- impressions : canevas papier (encre multipliée par la fibre du papier)
 const PX = 2048;
@@ -451,11 +493,12 @@ function spaced(c, text, x, y, px, track = .12) {               // capitales esp
   chars.forEach((ch, i) => { c.fillText(ch, cx, y); cx += ws[i] + track * px; });
   c.textAlign = 'center';
 }
+// césure aux espaces ordinaires : l'espace insécable lie les guillemets et la ponctuation au mot voisin
 function wrapLines(c, text, maxW) {
   const out = [];
   for (const para of String(text).split(/\n/)) {
     let line = '';
-    for (const word of para.split(/\s+/).filter(Boolean)) { const tr = line ? line + ' ' + word : word; if (c.measureText(tr).width > maxW && line) { out.push(line); line = word; } else line = tr; }
+    for (const word of para.split(/[ \t]+/).filter(Boolean)) { const tr = line ? line + ' ' + word : word; if (c.measureText(tr).width > maxW && line) { out.push(line); line = word; } else line = tr; }
     out.push(line);
   }
   return out;
@@ -545,8 +588,8 @@ function marbled() {                                        // papier de garde i
   return printMat(P, { w: BOOK.W, h: BOOK.L });
 }
 // ---- pages imprimées
-function groundPrint() {
-  const B = BOOK, P = sheetCanvas(B.W, B.L, B.ground), { c, w, h } = P, rnd = mulberry32(21), base = new THREE.Color(B.ground);
+function groundPrint({ ground = BOOK.ground, caption = BOOK.subtitle, num = 7, sd = 21 } = {}) {
+  const B = BOOK, P = sheetCanvas(B.W, B.L, ground), { c, w, h } = P, rnd = mulberry32(sd), base = new THREE.Color(ground);
   for (let i = 0; i < 900; i++) {                         // lavis d'aquarelle
     const col = base.clone().offsetHSL((rnd() - .5) * .03, (rnd() - .5) * .12, (rnd() - .5) * .12), r = 30 + rnd() * 200, x = rnd() * w, y = rnd() * h;
     const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `#${col.getHexString()}55`); g.addColorStop(1, `#${col.getHexString()}00`); c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -562,13 +605,18 @@ function groundPrint() {
     }
   }
   c.fillStyle = B.ink; c.globalAlpha = .75; c.textAlign = 'center'; c.font = font(w * .014, { italic: true });
-  c.fillText(B.subtitle, w / 2, h * .975); c.font = font(w * .011); c.fillText('— 7 —', w * .93, h * .975); c.globalAlpha = 1;
+  c.fillText(caption, w / 2, h * .975); c.font = font(w * .011); c.fillText(`— ${num} —`, w * .93, h * .975); c.globalAlpha = 1;
   return printMat(P);
 }
-function skyPrint(cols) {
+function skyPrint(cols, { stars = 0, washes = true } = {}) {
   const B = BOOK, P = sheetCanvas(B.W, B.L, cols[0]), { c, w, h } = P, rnd = mulberry32(33);
   const g = c.createLinearGradient(0, 0, 0, h); cols.forEach((col, i) => g.addColorStop(Math.pow(i / (cols.length - 1), .8), col)); c.fillStyle = g; c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 70; i++) {                         // nuages lavés à l'aquarelle, imprimés au fond
+  for (let i = 0; i < stars; i++) {                      // étoiles imprimées : points d'encre blanche, quelques croix
+    const x = rnd() * w, y = rnd() * h * .82, r = rnd() < .9 ? .8 + rnd() * 1.6 : 2.5 + rnd() * 2.5;
+    c.fillStyle = `rgba(255,${240 + rnd() * 15 | 0},${215 + rnd() * 40 | 0},${.45 + rnd() * .5})`; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    if (r > 2.5) { c.strokeStyle = c.fillStyle; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x - r * 3, y); c.lineTo(x + r * 3, y); c.moveTo(x, y - r * 3); c.lineTo(x, y + r * 3); c.stroke(); }
+  }
+  if (washes) for (let i = 0; i < 70; i++) {                         // nuages lavés à l'aquarelle, imprimés au fond
     const x = rnd() * w, y = h * (.1 + rnd() * .55), r = 60 + rnd() * 220; const gg = c.createRadialGradient(x, y, 0, x, y, r);
     gg.addColorStop(0, 'rgba(255,255,255,.22)'); gg.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gg; c.beginPath(); c.ellipse(x, y, r * 1.8, r * .5, 0, 0, Math.PI * 2); c.fill();
   }
@@ -595,7 +643,7 @@ function halfTitlePrint() {
   rule(c, w / 2, h * .46, w * .16, B.ink);
   return printMat(P);
 }
-function epilogueTextPrint() {
+function epilogueTextPrint(num = 8) {
   const B = BOOK, E = B.epilogue || {}, P = sheetCanvas(B.W, B.L, B.paper), { c, w, h } = P;
   c.fillStyle = B.ink; c.textAlign = 'center';
   c.font = font(w * .034, { weight: 700 }); spaced(c, (E.title || 'Épilogue').toUpperCase(), w / 2, h * .16, w * .034, .18);
@@ -603,7 +651,7 @@ function epilogueTextPrint() {
   const px = w * .02, colW = w * .62, x0 = (w - colW) / 2; c.font = font(px); c.textAlign = 'left';
   let y = h * .28; const paras = String(E.text || B.subtitle).split(/\n\s*\n/);
   paras.forEach((para, pi) => {
-    const ls = wrapLines(c, para.replace(/\s+/g, ' '), colW);
+    const ls = wrapLines(c, para.replace(/[ \t\n\r]+/g, ' '), colW);
     ls.forEach((l, i) => {                                  // justifié, sauf la dernière ligne du paragraphe
       const words = l.split(' '), last = i === ls.length - 1;
       if (last || words.length < 2) c.fillText(l, x0 + (i === 0 ? px * 1.5 : 0), y);
@@ -612,7 +660,34 @@ function epilogueTextPrint() {
     });
     y += px * (pi < paras.length - 1 ? .7 : 0);
   });
-  c.textAlign = 'center'; c.font = font(w * .011); c.fillText('— 8 —', w / 2, h * .95);
+  c.textAlign = 'center'; c.font = font(w * .011); c.fillText(`— ${num} —`, w / 2, h * .95);
+  return printMat(P);
+}
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+// page de chapitre (dessus de la page du ciel k ≥ 2) : lue à plat pendant que la page précédente se presse
+function chapterPrint({ num = 2, title = '', text = '', illustration = null, pageNo = 9 } = {}) {
+  const B = BOOK, P = sheetCanvas(B.W, B.L, B.paper), { c, w, h } = P;
+  c.fillStyle = c.strokeStyle = B.ink; c.textAlign = 'center';
+  c.font = font(w * .018); spaced(c, `— ${ROMAN[num - 1] || num} —`, w / 2, h * .13, w * .018, .3);
+  let px = w * .036; c.font = font(px, { weight: 700 });
+  const lines = wrapLines(c, title, w * .66).slice(0, 2); lines.forEach((l, i) => c.fillText(l, w / 2, h * .22 + i * px * 1.2));
+  const yr = h * .22 + lines.length * px * 1.2 - px * .3; rule(c, w / 2, yr, w * .24, B.ink);
+  const box = [w * .3, yr + h * .05, w * .4, h * .42];
+  c.lineWidth = 2; c.strokeRect(box[0] - 10, box[1] - 10, box[2] + 20, box[3] + 20);
+  if (illustration) illustration(c, ...box, B.ink); else compassRose(c, w / 2, box[1] + box[3] / 2, box[3] * .4, B.ink);
+  c.font = font(w * .017, { italic: true }); wrapLines(c, text, w * .55).slice(0, 3).forEach((l, i) => c.fillText(l, w / 2, box[1] + box[3] + h * .08 + i * w * .023));
+  c.font = font(w * .011); c.fillText(`— ${pageNo} —`, w / 2, h * .95);
+  return printMat(P);
+}
+// verso d'une page du sol qui n'est pas la dernière : lu debout quand elle s'est pressée (transition vers la suite)
+function interludePrint({ title = '', text = '', pageNo = 8 } = {}) {
+  const B = BOOK, P = sheetCanvas(B.W, B.L, B.paper), { c, w, h } = P;
+  c.fillStyle = B.ink; c.textAlign = 'center';
+  if (title) { c.font = font(w * .026, { weight: 700 }); spaced(c, title.toUpperCase(), w / 2, h * .3, w * .026, .16); rule(c, w / 2, h * .34, w * .18, B.ink); }
+  c.font = font(w * .021, { italic: true });
+  wrapLines(c, text, w * .56).slice(0, 8).forEach((l, i) => c.fillText(l, w / 2, h * (title ? .43 : .38) + i * w * .032));
+  if (!title && !text) rule(c, w / 2, h * .5, w * .16, B.ink);
+  c.font = font(w * .011); c.fillText(`— ${pageNo} —`, w / 2, h * .95);
   return printMat(P);
 }
 function epilogueArtPrint() {
@@ -645,17 +720,19 @@ function bookLayer(d0, d1, { top, bottom, side, sideX = side, wide = 0, len = BO
 }
 // popupBook({ title, subtitle, cloth, gold, paper, ground, ink, w, l, gutter,
 //             emblem(c, cx, cy, r, col), frontispiece(c, x, y, w, h, ink),
-//             epilogue: { title, text, caption, illustration(c, x, y, w, h, ink) } })
+//             fin (ou epilogue): { title, text, caption, illustration(c, x, y, w, h, ink) } })
 // À appeler en tête de scene.js, avant toute pièce : fixe la taille des pages (le monde doit tenir dans
 // x ∈ [-W/2, W/2], z ∈ [gutter, gutter + L]) et imprime toutes les pages.
 export function popupBook(o = {}) {
   const B = Object.assign(BOOK, { W: o.w ?? BOOK.W, L: o.l ?? BOOK.L, Zg: o.gutter ?? BOOK.Zg }, o);
+  if (o.fin) B.epilogue = o.fin;      // « fin » : la page de fin, quel que soit le sujet (alias d'epilogue)
   const { Tu, Tl, leaf, fly, board, over } = B, edge = edgesMat(), plain = printMat(sheetCanvas(B.W, B.L, B.paper)), cloth = clothMat(false);
   // en bas, fixes : plat inférieur, bloc de pages (sa page du dessus = illustration de l'épilogue)
   const back = bookLayer(-Tl - leaf - board, -Tl - leaf, { top: cloth, bottom: cloth, side: cloth, wide: over, len: B.L + over });
-  const lower = bookLayer(-Tl - leaf, -leaf, { top: epilogueArtPrint(), bottom: plain, side: edge });
+  const lower = bookLayer(-Tl - leaf, -leaf - (pagesTL().length - 1) * (leaf + .012), { top: epilogueArtPrint(), bottom: plain, side: edge });
   // la page du sol (carton épais) : recto = paysage imprimé sous le décor, verso = texte de l'épilogue
-  const leafL = bookLayer(-leaf, 0, { top: groundPrint(), bottom: epilogueTextPrint(), side: edge, bottomUp: true });
+  const NP = pagesTL().length, sT = .012, dP = leaf + sT;         // pages 2…N : minces cartons glissés sous la première
+  const leafL = bookLayer(-leaf, 0, { top: groundPrint(), bottom: NP > 1 ? interludePrint() : epilogueTextPrint(8 + 4 * (NP - 1)), side: edge, bottomUp: true });
   // en haut, mobiles : bloc du ciel (son dessous = ciel imprimé), page de titre, couverture
   B.skyMat = printMat(skyPrint(['#6f9cc4', '#a9c6da', '#e6dcc6']), { extra: { emissive: new THREE.Color(0xffffff), emissiveIntensity: 0 } });
   B.skyMat.emissiveMap = B.skyMat.map;
@@ -672,11 +749,22 @@ export function popupBook(o = {}) {
   // table : feutre sombre sous le livre
   const table = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x2a2019, roughness: .92 }));
   table.rotation.x = -HALF_PI; table.position.y = -dBack - .0015; table.receiveShadow = true; scene.add(table);
-  B.layers = { back, lower, leaf: leafL, upper, fly: flyL, cover };
+  B.layers = { back, lower, leaf: leafL, upper, fly: flyL, cover, skies: [upper], leaves: [leafL] };
+  PAGES[0].skyMat = B.skyMat; PAGES[0].layers = { sky: upper, leaf: leafL };
+  for (let k = 1; k < NP; k++) {            // page k + 1 : son ciel (dessus = page de chapitre) et son sol, sous la page précédente
+    const y = -k * dP, skyMat = printMat(skyPrint(['#6f9cc4', '#a9c6da', '#e6dcc6']), { extra: { emissive: new THREE.Color(0xffffff), emissiveIntensity: 0 } });
+    skyMat.emissiveMap = skyMat.map;
+    const sky = bookLayer(y, y + sT, { top: chapterPrint({ num: k + 1, pageNo: 5 + 4 * k }), bottom: skyMat, side: edge, bottomUp: true });
+    const lf = bookLayer(y - leaf, y, { top: groundPrint({ num: 7 + 4 * k, caption: '', sd: 21 + k }), bottom: k < NP - 1 ? interludePrint({ pageNo: 8 + 4 * k }) : epilogueTextPrint(8 + 4 * k), side: edge, bottomUp: true });
+    const pw = new THREE.Group(); scene.add(pw);
+    PAGES.push({ world: pw, hill: [], block: [], skyMat, y, layers: { sky, leaf: lf } });
+    B.layers.skies.push(sky); B.layers.leaves.push(lf);
+  }
   B.built = true;
   onUpdate(t => {
     const a = bookAngles(t);
-    cover.rotation.x = -a.cover; flyL.rotation.x = -a.fly; upper.rotation.x = -a.sky; leafL.rotation.x = -a.leaf;
+    cover.rotation.x = -a.cover; flyL.rotation.x = -a.fly;
+    for (let k = 0; k < NP; k++) { B.layers.skies[k].rotation.x = -a.skies[k]; B.layers.leaves[k].rotation.x = -a.leaves[k]; }
     // le dos : courbe de Bézier dans le plan (y, z), extrudée en x
     const Pb = [-dBack, B.Zg], Pf = [dOut * Math.cos(a.cover), B.Zg - dOut * Math.sin(a.cover)];
     const C1 = [Pb[0], Pb[1] - .16], C2 = [Pf[0] - Math.sin(a.cover) * .16, Pf[1] - Math.cos(a.cover) * .16];
@@ -689,10 +777,25 @@ export function popupBook(o = {}) {
   });
   return B;
 }
+// page(n, { ground, caption, title, text, illustration, end: { title, text } }) : passe à la double page n (1 = la première).
+// Tout ce qui est construit ensuite appartient à cette page (son monde, son ciel, ses collines) ; TL.spread / build / press
+// prennent ses dates. Réimprime au besoin : ground / caption (page du sol et sa légende), title / text / illustration
+// (page de chapitre, lue à plat avant l'ouverture, n ≥ 2), end (verso de la page du sol, lu quand elle se presse, n < N).
+// Renvoie les fenêtres de la page { open, build, press, turn }.
+export function page(n, o = {}) {
+  const k = n - 1, P = PAGES[k], N = PAGES.length;
+  if (!P) throw new Error(`page(${n}) : le livre n'a que ${N} double(s) page(s) — timeline({ pages: [...] }) avant popupBook`);
+  setPageCtx(k);
+  const mesh = L => L.children[0];
+  if (o.ground || o.caption !== undefined) mesh(P.layers.leaf).material[2] = groundPrint({ ground: o.ground ?? BOOK.ground, caption: o.caption ?? (k ? '' : BOOK.subtitle), num: 7 + 4 * k, sd: 21 + k });
+  if (k > 0 && (o.title || o.text || o.illustration)) mesh(P.layers.sky).material[2] = chapterPrint({ num: n, title: o.title, text: o.text, illustration: o.illustration, pageNo: 5 + 4 * k });
+  if (k < N - 1 && o.end) mesh(P.layers.leaf).material[3] = interludePrint({ ...o.end, pageNo: 8 + 4 * k });
+  return pagesTL()[k];
+}
 // la page du ciel se réimprime aux couleurs de la scène (appelé par skyTheatre)
-function repaintSky(cols) {
+function repaintSky(cols, o) {
   if (!BOOK.built) return;
-  const P = skyPrint(cols); paperGrain(P);
+  const P = skyPrint(cols, o); paperGrain(P);
   BOOK.skyMat.map.image = P.cv; BOOK.skyMat.map.needsUpdate = true;
 }
 // le sol de la scène : pièce collée sur la page (visible dès l'ouverture), et une seconde couche déchirée qui se pose
@@ -708,39 +811,49 @@ export function groundPiece({ pts, color = '#8fa85a', second = null, t0 = TL.bui
 // s·tan(angle libre), s = distance à la reliure. Les pièces accrochées à la page du ciel (userData.onPanel : soleil,
 // nuages) rentrent dans la page de la même façon. Aucune pièce ne peut traverser une page, quel que soit le diorama.
 export function foldWorldIntoBook() {
-  const B = BOOK, Zg = B.Zg, wraps = [];
-  for (const f of updaters) f(TL.press[0] - .01);
-  scene.updateMatrixWorld(true);
-  for (const c of [...world.children]) {
-    if (c.userData.noFold) continue;
-    const box = new THREE.Box3().setFromObject(c); if (box.isEmpty()) continue;
-    const wrap = new THREE.Group(); wrap.matrixAutoUpdate = false; world.add(wrap); wrap.add(c);
-    const panel = !!c.userData.onPanel, sz = box.getSize(new THREE.Vector3());
-    wraps.push({
-      wrap, panel,
-      s0: Math.max(.05, box.min.z - Zg), H: Math.max(.002, box.max.y),     // côté sol
-      y0: Math.max(.05, box.min.y), Pz: Math.max(.002, box.max.z - Zg),    // côté ciel
-      zF: box.max.z, dz: sz.z, tall: box.max.y > .1 && box.max.y > .5 * Math.min(sz.x, sz.z),
-    });
-  }
+  const B = BOOK, Zg = B.Zg, wraps = [], PT = pagesTL(), multi = PAGES.length > 1;
+  PAGES.forEach((P, pk) => {
+    runUpdaters(PT[pk].press[0] - .01);              // le monde de cette page, tel qu'il est juste avant d'être pressé
+    scene.updateMatrixWorld(true);
+    for (const c of [...P.world.children]) {
+      if (c.userData.noFold) continue;
+      const box = new THREE.Box3().setFromObject(c); if (box.isEmpty()) continue;
+      const wrap = new THREE.Group(); wrap.matrixAutoUpdate = false; P.world.add(wrap); wrap.add(c);
+      const panel = !!c.userData.onPanel, sz = box.getSize(new THREE.Vector3());
+      wraps.push({
+        wrap, panel, pk, y: P.y,
+        s0: Math.max(.05, box.min.z - Zg), H: Math.max(.002, box.max.y),     // côté sol
+        y0: Math.max(.05, box.min.y), Pz: Math.max(.002, box.max.z - Zg),    // côté ciel
+        zF: box.max.z, dz: sz.z, tall: box.max.y > .1 && box.max.y > .5 * Math.min(sz.x, sz.z),
+      });
+    }
+  });
   const M = new THREE.Matrix4(), T = new THREE.Matrix4();
   // budget angulaire de chaque côté : tout l'angle quand le livre est grand ouvert, puis ~55 % côté sol et ~40 % côté ciel
   const share = (g, lo) => g * (lo + (1 - lo) * smooth(Math.pow(clamp(g / HALF_PI), 6)));
   return t => {
-    const a = bookAngles(t), gap = Math.max(0, a.sky - a.leaf);
-    const tw = Math.tan(Math.min(1.5707, share(gap, .56))) * .94, tp = Math.tan(Math.min(1.5707, share(gap, .4))) * .94;
+    const a = bookAngles(t), N = PAGES.length;
+    if (multi) PAGES.forEach((P, k) => {             // une page n'est affichée que de son ouverture à la fin de sa bascule
+      const w = PT[k]; P.world.visible = t >= w.open[0] - .05 && (k === N - 1 || t <= w.turn[1]);
+    });
+    const tws = [], tps = [];
+    for (let k = 0; k < N; k++) { const gap = Math.max(0, a.skies[k] - a.leaves[k]);
+      tws[k] = gap; tps[k] = [Math.tan(Math.min(1.5707, share(gap, .56))) * .94, Math.tan(Math.min(1.5707, share(gap, .4))) * .94]; }
     for (const w of wraps) {
+      const gap = tws[w.pk], [tw, tp] = tps[w.pk];
       w.wrap.visible = gap > .004;
       if (!w.wrap.visible) continue;
       if (w.panel) {                                  // accroché au ciel : suit la page, rentre vers elle
         const k = clamp(w.y0 * tp / w.Pz, .004, 1);
-        M.makeTranslation(0, 0, Zg).multiply(T.makeRotationX(-(a.sky - HALF_PI)))
-          .multiply(T.makeScale(1, 1, k)).multiply(T.makeTranslation(0, 0, -Zg));
+        M.makeTranslation(0, 0, Zg).multiply(T.makeRotationX(-(a.skies[w.pk] - HALF_PI)));
+        if (w.y) M.multiply(T.makeTranslation(0, 0, -w.y));       // la page du ciel n est à |y| devant la reliure
+        M.multiply(T.makeScale(1, 1, k)).multiply(T.makeTranslation(0, 0, -Zg));
       } else {                                        // posé sur le sol : porté par la page, couché puis aplati au contact
         const allow = w.s0 * tw, ratio = clamp(allow / w.H), fa = w.tall ? (1 - ratio) * 1.25 : 0;
         const H2 = w.H * Math.cos(fa) + w.dz * Math.sin(fa), k = clamp(allow / H2, .004, 1);
-        M.makeTranslation(0, 0, Zg).multiply(T.makeRotationX(-a.leaf)).multiply(T.makeTranslation(0, 0, -Zg))
-          .multiply(T.makeTranslation(0, 0, w.zF)).multiply(T.makeScale(1, k, 1)).multiply(T.makeRotationX(fa)).multiply(T.makeTranslation(0, 0, -w.zF));
+        M.makeTranslation(0, 0, Zg).multiply(T.makeRotationX(-a.leaves[w.pk])).multiply(T.makeTranslation(0, 0, -Zg));
+        if (w.y) M.multiply(T.makeTranslation(0, w.y, 0));         // la page du sol n est à |y| sous la première
+        M.multiply(T.makeTranslation(0, 0, w.zF)).multiply(T.makeScale(1, k, 1)).multiply(T.makeRotationX(fa)).multiply(T.makeTranslation(0, 0, -w.zF));
       }
       w.wrap.matrix.copy(M); w.wrap.matrixWorldNeedsUpdate = true;
     }
@@ -749,7 +862,19 @@ export function foldWorldIntoBook() {
 
 // ================================================================ bâtisseurs de papier
 // collines en courbes de niveau (couches de carton empilées)
-export const hillLayers = [];
+export let hillLayers = [];
+PAGES[0].hill = hillLayers; PAGES[0].block = blockers;
+function setPageCtx(k) {
+  if (k === curPage && world === PAGES[k].world) return;
+  const P = PAGES[k], w = pagesTL()[k]; curPage = k;
+  world = P.world; hillLayers = P.hill; blockers = P.block; if (P.skyMat) BOOK.skyMat = P.skyMat;
+  if (TL.pages) { TL.spread = w.open; TL.build = w.build; TL.press = w.press; }
+}
+// rejoue toutes les animations à l'instant t, chacune dans le contexte de sa page
+function runUpdaters(t) {
+  if (PAGES.length === 1) { for (const f of updaters) f(t); return; }
+  for (const f of updaters) { if (f.pg !== curPage) setPageCtx(f.pg); f(t); }
+}
 export function contourHill(cx, cz, R0, L, cols, t0, { step = .046, stretch = 1.3, torn = false } = {}) {
   blockers.push({ x: cx, z: cz, r: R0 * 1.25 });
   const sd = R(0, 100);
@@ -766,9 +891,20 @@ function insidePoly(x, z, pts) {
   return inside;
 }
 // hauteur du sol en (x, z) : sommet de la couche de colline la plus haute
+// hauteur du plus haut papier sous toute une empreinte (rectangle w × d tourné de rot, ou disque si d est omis) :
+// une pièce posée à cheval sur une tache ou une colline se pose dessus au lieu d'affleurer dans le même plan (z-fighting)
+export function groundUnder(x, z, w, d = null, rot = 0) {
+  let y = groundAt(x, z); const c = Math.cos(rot), s = Math.sin(rot);
+  for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) {
+    let a = (i / 6 - .5) * w, b = (j / 6 - .5) * (d ?? w);
+    if (d === null && a * a + b * b > w * w / 4) continue;
+    y = Math.max(y, groundAt(x + a * c + b * s, z - a * s + b * c));
+  }
+  return y;
+}
 export function groundAt(x, z) {
   let y = G;
-  for (const h of hillLayers) if (h.top > y && insidePoly(x, z, h.pts)) y = h.top;
+  for (const h of hillLayers) if (h.top > y && insidePoly(x, z, h.pts) && !(h.hole && insidePoly(x, z, h.hole))) y = h.top;
   return y;
 }
 // montagne / pyramide / tente : patron en étoile qui tombe comme une fleur de papier et se referme en atterrissant
@@ -795,7 +931,7 @@ export function foldedPeak(cx, cz, r, h, n, palette, t0, { skirt = '#5b7a52', ba
 }
 // maison / hangar / chapelle : patron à charnières (pignons, longs pans, toit à écailles) dont les fenêtres s'allument
 export function foldHouse({ x, z, w = .34, d = .29, h = .22, rh = .13, wall = '#efe1c9', roof = '#b85a3f', rot = 0, t0, door = '#6b4632', round = true, chimney = true, shingles = true, glow = 0xffa850, planks = false }) {
-  const g = group(); g.position.set(x, groundAt(x, z), z); g.rotation.y = rot;
+  const g = group(); g.position.set(x, groundUnder(x, z, w, d, rot), z); g.rotation.y = rot;
   blockers.push({ x, z, r: Math.max(w, d) * .9 });
   const thick = .011, gm = glowMat(glow);
   g.add(flatPiece(rect(-w / 2, -d / 2, w / 2, d / 2), '#c9b79a', .004));
@@ -804,7 +940,8 @@ export function foldHouse({ x, z, w = .34, d = .29, h = .22, rh = .13, wall = '#
   const plankLines = (fold, x0, x1, y0, y1) => { if (!planks) return; for (let px = x0 + .03; px < x1 - .01; px += .03) deco(fold, rect(px - .0015, y0, px + .0015, y1), shade(wall, .8), .0005); };
   for (const sgn of [1, -1]) {
     const f = makeHinge(g, 0, 0, sgn * d / 2, 0, sgn);
-    f.add(flatPiece(shapeOf([[-w / 2, 0], [w / 2, 0], [w / 2, h], [0, h + rh], [-w / 2, h]]), wall, thick));
+    const m = .0006;   // en retrait aux angles : les tranches des murs n'affleurent pas les faces voisines
+    f.add(flatPiece(shapeOf([[-w / 2 + m, 0], [w / 2 - m, 0], [w / 2 - m, h], [0, h + rh], [-w / 2 + m, h]]), wall, thick));
     plankLines(f, -w / 2, w / 2, 0, h);
     if (sgn > 0) {
       const dw = Math.min(.03, w * .1), dh = Math.min(.09, h * .45);
@@ -816,7 +953,7 @@ export function foldHouse({ x, z, w = .34, d = .29, h = .22, rh = .13, wall = '#
   const Lr = Math.hypot(w / 2, rh) + .025, beta = Math.atan2(rh, w / 2);
   for (const sgn of [1, -1]) {
     const f = makeHinge(g, sgn * w / 2, 0, 0, sgn, 0);
-    f.add(flatPiece(rect(-d / 2, 0, d / 2, h), wall, thick));
+    f.add(flatPiece(rect(-d / 2 + .0006, 0, d / 2 - .0006, h), wall, thick));   // en retrait : sa tranche ne doit pas affleurer la face du pignon
     plankLines(f, -d / 2, d / 2, 0, h);
     const nWin = Math.max(1, Math.round(d / .15));
     for (let k = 0; k < nWin; k++) { const wx = -d / 2 + (k + .5) * d / nWin; deco(f, rect(wx - .025, h * .4, wx + .025, h * .4 + .06), '#000', .001, gm); }
@@ -919,7 +1056,7 @@ export function grassTuft(x, z, t0, { color = '#8f9a52', h = .06, w = .07 } = {}
 export function litter(n, [x0, x1, z0, z1], t0, { colors = ['#bfb4a0', '#9d927f', '#d8cdb8'], size = [.008, .022], accept = () => true, span = 1.5 } = {}) {
   scatter(n, [x0, x1, z0, z1], (x, z, i) => {
     const r = R(...size), pts = blob(0, 0, r * R(1, 1.7), r, 24, 1.6);
-    const m = tornPiece(pts, pick(colors), R(.0025, .005), { w: .0012 }); m.position.set(x, groundAt(x, z), z); m.rotation.y = R(0, 6); world.add(m);
+    const m = tornPiece(pts, pick(colors), R(.0025, .005), { w: .0012 }); m.position.set(x, groundUnder(x, z, r * 3.6), z); m.rotation.y = R(0, 6); world.add(m);
     dropIn(m, t0 + (i / n) * span + R(0, .15), .35, .25, .02);
   }, { minDist: size[1] * 1.6, accept });
 }
@@ -936,7 +1073,9 @@ export function patches(n, [x0, x1, z0, z1], colors, t0, { size = [.15, .45], ac
     const y = g0 + .0002, m = tornPiece(local, pick(colors), .0022, { w: .0025 });
     m.position.set(x, y, z); m.rotation.y = rot; world.add(m);
     // contour en coordonnées monde (rotation.y : x' = x cos + z sin, z' = -x sin + z cos)
-    hillLayers.push({ pts: local.map(([a, b]) => [x + a * c + b * sn, z - a * sn + b * c]), top: y + .0022 });
+    m.updateMatrixWorld(true);   // hauteur réelle (biseau, liseré compris), pas l'épaisseur nominale
+    const k = 1 + .006 / r;   // contour élargi au liseré blanc : un caillou posé sur le liseré monte sur la tache
+    hillLayers.push({ pts: local.map(([a, b]) => [x + k * (a * c + b * sn), z + k * (-a * sn + b * c)]), top: new THREE.Box3().setFromObject(m).max.y });
     placed.push({ x, z, ext, m });
   }
   placed.forEach((p, j) => dropIn(p.m, t0 + (j / placed.length) * span, .45, .5, .08));
@@ -1007,7 +1146,7 @@ export function ribbon(points, { width = () => .2, color = '#5f93b4', t0, t1, wa
   for (let i = 0; i < waves; i++) {
     const len = R(.07, .16), wd = R(.008, .016);
     const m = flatPiece(shapeOf([[-len / 2, 0], [-len / 4, wd], [len / 4, wd * 1.1], [len / 2, 0], [len / 4, wd * .4], [-len / 4, wd * .3]]), waveCols[i % waveCols.length], .003);
-    m.userData.noShadow = true; world.add(m); ws.push({ m, u0: R(0, 1), off: R(-waveSide, waveSide), n: flow * (1 + (i % 3)) });
+    m.userData.noShadow = true; world.add(m); ws.push({ m, u0: R(0, 1), off: R(-waveSide, waveSide), n: flow * (1 + (i % 3)), dy: (i % 12) * .0004 });   // chaque vague sur sa couche : elles se croisent sans scintiller
   }
   const dist = (x, z) => { let d = 1e9; for (const p of pts) d = Math.min(d, Math.hypot(x - p.x, z - p.z) - p.w); return d; };
   onUpdate(t => {
@@ -1021,7 +1160,7 @@ export function ribbon(points, { width = () => .2, color = '#5f93b4', t0, t1, wa
     for (const w of ws) {
       const u = mod(w.u0 + cyc(ts, w.n), 1), q = pts[Math.floor(u * N)];
       w.m.visible = u < p - .01;
-      w.m.position.set(q.x + q.nx * q.w * w.off, top + .0005, q.z + q.nz * q.w * w.off);
+      w.m.position.set(q.x + q.nx * q.w * w.off, top + .0005 + w.dy, q.z + q.nz * q.w * w.off);
       w.m.rotation.y = Math.atan2(-q.tz, q.tx);
     }
   });
@@ -1046,11 +1185,12 @@ export function field(x, z, w, d, rot, col, rowCol, t0) {
 // théâtre du ciel : toile de fond peinte, chaînes lointaines en cartes, soleil (ou lune) et nuages suspendus à des fils
 // le ciel : imprimé sur la page debout du livre ; devant lui, des lointains en cartes qui se dressent sur la page du sol,
 // un soleil qui monte dans une fente et des nuages montés sur des languettes qui sortent de la page en s'ouvrant.
-export function skyTheatre({ t0 = 9, skyGlow = .35, sky = ['#7fa6c4', '#b9d0dc', '#ead9bf', '#f2dcb8'], ranges = ['#b4c3d0', '#a2b4c4', '#8fa3b6'], rangeH = [.7, 1.9], sun = { color: '#f4b23f', rays: '#e98a37', pos: [2.2, 3.3] }, clouds = 4, cloudCol = ['#ece8e0', '#ffffff'], backZ = null } = {}) {
+export function skyTheatre({ t0 = 9, skyGlow = .35, sky = ['#7fa6c4', '#b9d0dc', '#ead9bf', '#f2dcb8'], ranges = ['#b4c3d0', '#a2b4c4', '#8fa3b6'], rangeH = [.7, 1.9], sun = { color: '#f4b23f', rays: '#e98a37', pos: [2.2, 3.3] }, clouds = 4, cloudCol = ['#ece8e0', '#ffffff'], backZ = null, stars = 0, washes = true } = {}) {
   const Zg = BOOK.Zg, W2 = BOOK.W / 2 - .06;
   backZ = Math.max(backZ ?? Zg + .2, Zg + .15);
-  repaintSky(sky);
-  onUpdate(t => { if (BOOK.skyMat) BOOK.skyMat.emissiveIntensity = skyGlow * dayAmount(t); });
+  repaintSky(sky, { stars, washes });
+  const skyMat = BOOK.skyMat, spread1 = TL.spread[1];
+  onUpdate(t => { if (skyMat) skyMat.emissiveIntensity = skyGlow * dayAmount(t); });
   const tabMat = paperMat('#efe6d3');
   // languette de papier pliée qui relie une pièce à la page du ciel (le mécanisme qui la fait sortir quand on ouvre)
   const tab = (g, z, w = .06, h = .05) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.max(.01, z - Zg)), tabMat); m.position.set(0, 0, -(z - Zg) / 2 - .01); m.userData.noShadow = true; g.add(m); };
@@ -1061,8 +1201,8 @@ export function skyTheatre({ t0 = 9, skyGlow = .35, sky = ['#7fa6c4', '#b9d0dc',
     onUpdate(t => { const p = life(t, tk, tk + .9); m.visible = p > 0; m.rotation.x = -Math.PI / 2 * (1 - spring(p, 5, 9)); });
   });
   const popOut = (g, z, ph = 0) => onUpdate(t => {             // la pièce sort de la page avec un léger rebond quand la double page s'ouvre
-    const p = spring(prog(t, TL.spread[1] - .5 + ph, TL.spread[1] + .5 + ph), 4, 10);
-    g.visible = t >= TL.spread[1] - .5 + ph; g.position.z = Zg + (z - Zg) * Math.max(.02, p);
+    const p = spring(prog(t, spread1 - .5 + ph, spread1 + .5 + ph), 4, 10);
+    g.visible = t >= spread1 - .5 + ph; g.position.z = Zg + (z - Zg) * Math.max(.02, p);
   });
   let sunG = null;
   if (sun) {
@@ -1096,6 +1236,50 @@ export function skyTheatre({ t0 = 9, skyGlow = .35, sky = ['#7fa6c4', '#b9d0dc',
     onUpdate(t => { const ts = step12(t); inner.position.set(.04 * osc(ts, .4, ph), .025 * osc(ts, .9, ph), 0); inner.rotation.z = .03 * osc(ts, .5, ph); });
   }
   return { sun: sunG };
+}
+// pièce suspendue à la page du ciel (astre, étoile, vaisseau) : languette de papier pliée qui la relie à la page,
+// et sortie avec un rebond quand la double page s'ouvre. g doit être dans world ; z = profondeur finale.
+export function hangOnSky(g, z, { ph = 0, w = .06, h = .05, color = '#efe6d3' } = {}) {
+  const Zg = BOOK.Zg; g.userData.onPanel = true;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.max(.01, z - Zg)), paperMat(color)); m.position.set(0, 0, -(z - Zg) / 2 - .01); m.userData.noShadow = true; g.add(m);
+  const spread1 = TL.spread[1];
+  onUpdate(t => {
+    const p = spring(prog(t, spread1 - .5 + ph, spread1 + .5 + ph), 4, 10);
+    g.visible = t >= spread1 - .5 + ph; g.position.z = Zg + (z - Zg) * Math.max(.02, p);
+  });
+  return m;
+}
+// cratère : remblai en anneaux de carton empilés (l'anneau se resserre en montant, comme une courbe de niveau creusée),
+// fond en papier déchiré plus sombre au niveau du sol, éjectas en éclats autour. Alimente groundAt (le fond reste bas).
+export function crater(cx, cz, r, t0, { cols = ['#8d8981', '#9a958c', '#a7a297'], floor = '#5f5b55', layers = 3, step = .02, rim = .38, ejecta = 0, ejCols = ['#b5b0a6', '#7b776f', '#9c978d'] } = {}) {
+  blockers.push({ x: cx, z: cz, r: r * (1 + rim * .9) });
+  const sd = R(0, 100), sq = R(.85, .97);
+  // posé sur le plus haut de ce qu'il recouvre (une colline sous une partie du rebord ne doit pas affleurer dans le même plan)
+  let y0 = groundUnder(cx, cz, 2 * r * (1 + rim)); if (y0 > G) y0 += .0004;
+  const fl = tornPiece(blob(cx, cz, r * 1.0, r * sq, 90, .9, sd), floor, .002, { fringe: '#d8d2c6', w: .002 }); fl.position.y = y0 + .0002; world.add(fl);
+  dropIn(fl, t0, .4, .3, .02);
+  const rings = [];
+  for (let i = 0; i < layers; i++) {
+    const f = i / layers, ro = 1 + rim * Math.pow(1 - f, 1.2), ri = .97 + .07 * f;
+    const outer = blob(cx, cz, r * ro, r * ro * sq, 120, .9, sd + i * .2), inner = blob(cx, cz, r * ri, r * ri * sq, 120, .9, sd);
+    const sh = shapeXZ(outer); sh.holes.push(new THREE.Path(inner.map(([x, z]) => new THREE.Vector2(x, -z))));
+    const m = flatPiece(sh, cols[i % cols.length], step - .001); m.position.y = y0 + i * step; world.add(m);
+    hillLayers.push({ pts: outer, hole: inner, top: y0 + (i + 1) * step - .001 });
+    dropIn(m, t0 + .15 + i * .12, .5, .5, .04); rings.push(m);
+  }
+  if (ejecta) litter(ejecta, [cx - r * 2.2, cx + r * 2.2, cz - r * 2.2, cz + r * 2.2], t0 + .5, { colors: ejCols, size: [r * .02 + .004, r * .05 + .006], accept: (x, z) => { const d = Math.hypot(x - cx, (z - cz) / sq) / r; return d > 1 + rim && d < 2.1 && R() < 1.6 - d * .6; } });
+  return { rings, floor: fl, r, y0 };
+}
+// globe en fuseaux de papier imprimé (Terre, planète) : draw(c, w, h) peint une carte équirectangulaire ;
+// les fuseaux (gores) restent visibles par leurs facettes et leurs coutures
+export function paperGlobe(r, draw, { gores = 16, rows = 18 } = {}) {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const c = cv.getContext('2d');
+  draw(c, 1024, 512);
+  c.strokeStyle = 'rgba(255,250,235,.55)'; c.lineWidth = 2; for (let i = 0; i < gores; i++) { const x = i / gores * 1024; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 512); c.stroke(); }
+  c.globalCompositeOperation = 'multiply'; c.drawImage(TEX.albedoCanvas, 0, 0, 1024, 512); c.globalCompositeOperation = 'source-over';
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, gores, rows), new THREE.MeshPhysicalMaterial({ map: tx, normalMap: TEX.normal, roughness: .85, sheen: .3, flatShading: true, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: .08 }));
+  m.castShadow = true; return m;
 }
 // fumée / vapeur / poussière de papier : disques découpés qui montent en boucle depuis getPos(t)
 // boulette de papier de soie froissé : sphère à facettes cabossée (chaque facette = un pli)
@@ -1214,8 +1398,6 @@ export function puppet(o = {}, kind = 'person') {
     const torso = o.dress ? [[-.027, .046], [-.012, .07], [-.014, .09], [-.017, .104], [-.008, .11], [.008, .11], [.016, .104], [.014, .09], [.013, .07], [.027, .046]]
       : [[-.016, .048], [.016, .048], [.0175, .07], [.017, .098], [.012, .108], [-.011, .108], [-.016, .099], [-.0155, .07]];
     body.add(cardPiece(shapeOf(torso), bodyC, T));
-    if (o.bustle) { const bu = cardPiece(shapeOf([[-.018, .052], [-.032, .06], [-.037, .072], [-.032, .084], [-.02, .09], [-.01, .088]]), shade(bodyC, .88), T); bu.position.z = -.0004; body.add(bu);   // tournure (1880s)
-      both(body, shapeOf([[-.03, .063], [-.036, .072], [-.033, .074], [-.027, .066]]), shade(bodyC, .7), T / 2, .0007); }
     both(body, shapeOf([[-.004, .108], [.008, .108], [.004, .094], [.002, .094]]), shirt, T / 2);                        // plastron
     both(body, shapeOf([[.0025, .108], [.0075, .108], [.0045, .088]]), shade(bodyC, .78), T / 2 + .0006, .0008);       // revers
     if (o.tie) both(body, shapeOf([[.0025, .106], [.0055, .106], [.0048, .093], [.004, .091], [.0032, .093]]), o.tie, T / 2 + .0012, .0006);
@@ -1223,6 +1405,8 @@ export function puppet(o = {}, kind = 'person') {
     if (o.dress) both(body, shapeOf([[-.025, .049], [.025, .049], [.023, .054], [-.023, .054]]), shade(bodyC, .75), T / 2, .0008);   // ourlet
     both(body, rect(-.0165, .0485, .0165, .052), shade(bodyC, .72), T / 2, .0006);                                     // bas de veste
     if (o.belt) both(body, rect(-.017, .056, .017, .063), o.belt, T / 2, .0012);
+    if (o.sash) both(body, shapeOf([[-.0165, .098], [-.012, .105], [.0165, .061], [.0158, .054]]), o.sash, T / 2 + .0016, .0007);   // grand cordon en écharpe
+    if (o.lace) both(body, shapeOf([[.006, .104], [.011, .1], [.009, .096], [.012, .092], [.006, .09]]), o.lace, T / 2 + .0016, .0006);   // jabot de dentelle
     // tête : visage de profil, oreille, œil, sourcil, joue, cheveux crantés
     const head = new THREE.Group(); head.position.set(.003, .128, 0); body.add(head);
     head.add(cardPiece(shapeOf([[.006, -.019], [-.006, -.008], [-.004, -.016]]), shade(skin, .9), T));                 // cou
@@ -1247,9 +1431,6 @@ export function puppet(o = {}, kind = 'person') {
       bonnet: [[-.022, .006], [.022, .006], [.016, .026], [-.006, .036], [-.034, .03], [-.02, .02]],
       helmet: [[-.024, .002], [.024, .002], [.02, .02], [0, .028], [-.02, .02]],
       turban: [[-.022, .004], [.022, .004], [.024, .02], [.008, .032], [-.014, .03], [-.024, .018]],
-      boater: [[-.028, .01], [.03, .01], [.03, .0135], [.016, .0135], [.016, .026], [-.016, .026], [-.016, .0135], [-.028, .0135]],   // canotier
-      bowler: [[-.024, .008], [.027, .008], [.027, .011], [.017, .013], [.015, .026], [.006, .031], [-.008, .031], [-.016, .025], [-.019, .013], [-.024, .011]],   // melon
-      lady: [[-.03, .011], [.032, .011], [.03, .0155], [.016, .017], [.014, .027], [.004, .03], [-.006, .036], [-.009, .03], [-.014, .027], [-.016, .017], [-.029, .0155]],   // chapeau de dame à bord, aigrette
     };
     if (HATS[o.hat]) {
       const hc = o.hatColor || '#2b2a2e', hm = cardPiece(shapeOf(HATS[o.hat]), hc, T); hm.position.z = .001; head.add(hm);
@@ -1258,6 +1439,14 @@ export function puppet(o = {}, kind = 'person') {
       if (o.cockade) both(head, circle(.004, .01, .016), o.cockade, T / 2 + .001);
     }
     if (o.beard) both(head, shapeOf([[.004, -.004], [.02, -.006], [.016, -.018], [.01, -.026], [-.002, -.02], [-.004, -.01]]), o.beard, T / 2, .0012);
+    if (o.pouf) {   // coiffure haute poudrée (pouf des années 1780) : boucles, ruban, plume
+      const pf = cardPiece(shapeOf([[-.021, -.012], [-.025, .006], [-.023, .026], [-.015, .042], [-.003, .05], [.009, .047], [.017, .036], [.019, .02], [.015, .011], [.009, .009], [.004, .012], [-.002, .009], [-.008, .004], [-.012, -.004], [-.016, -.012]]), o.pouf, T);
+      pf.position.z = .0008; head.add(pf);
+      for (let k = 0; k < 3; k++) both(head, circle(.0035, -.013 + k * .009, .03 + (k % 2) * .007), shade(o.pouf, .9), T / 2 + .0006, .0006);
+      both(head, rect(-.021, .016, .015, .0195), o.poufRibbon || '#7da0c8', T / 2 + .0012, .0006);
+      if (o.plume) both(head, shapeOf([[0, .045], [.008, .068], [.015, .08], [.006, .066], [-.004, .05]]), o.plume, T / 2 + .0012, .0007);
+    }
+    if (o.queue) both(head, shapeOf([[-.019, -.004], [-.024, -.006], [-.026, -.016], [-.022, -.018], [-.02, -.008]]), o.queue, T / 2, .0008);   // catogan noué d'un ruban
     // bras : manche + revers de manche + main en moufle
     for (const side of [-1, 1]) {
       const am = new THREE.Group(); am.position.set(0, .1, side * .006); body.add(am);
@@ -1269,6 +1458,65 @@ export function puppet(o = {}, kind = 'person') {
       arms.push(am);
     }
     brad(0, .1, .009); brad(0, .052, .008);
+    g.userData.head = head;
+  } else if (kind === 'astronaut') {
+    // scaphandre en papier : pantalon à soufflets, bottes à semelle bleue, sac dorsal (PLSS), boîtier de poitrine,
+    // casque à bulle avec visière dorée (o.visor = 'down') ou relevée (visage visible), gants à bouts bleus, écusson
+    const suit = o.body || '#efebe2', dark = shade(suit, .84), metal = '#b7bbc2', sole = o.sole || '#5f7187', glove = o.glove || '#3d5d96';
+    for (const side of [-1, 1]) {
+      const lg = new THREE.Group(); lg.position.set(0, .054, side * .005); body.add(lg);
+      const lc = side < 0 ? dark : suit;
+      lg.add(cardPiece(shapeOf([[-.0092, .002], [.0088, .002], [.0085, -.022], [.0079, -.039], [-.0079, -.039], [-.0087, -.022]]), lc, T));
+      for (let k = 0; k < 3; k++) both(lg, rect(-.0084, -.0175 - k * .0032, .0082, -.0162 - k * .0032), shade(lc, .78), T / 2, .0006);   // soufflets du genou
+      both(lg, shapeOf([[-.0088, -.0365], [.0084, -.0365], [.0098, -.0435], [.0178, -.0465], [.0184, -.0505], [-.0094, -.0505]]), '#dedad2', T / 2);   // botte
+      both(lg, rect(-.0094, -.0535, .0186, -.0503), sole, T / 2, .0012);                                                     // semelle bleue
+      both(lg, rect(-.0088, -.0392, .0088, -.0372), metal, T / 2 + .0006, .0006);                                            // bord de botte
+      legs.push(lg);
+    }
+    body.add(cardPiece(shapeOf([[-.02, .05], [.02, .05], [.022, .07], [.021, .099], [.015, .112], [-.015, .112], [-.021, .1], [-.022, .07]]), suit, T));
+    const pack = cardPiece(shapeOf([[-.047, .062], [-.019, .064], [-.018, .118], [-.046, .12]]), '#e6e2d8', T * 1.6); body.add(pack);         // sac dorsal
+    const ops = cardPiece(rect(-.045, .119, -.021, .131), '#d3cfc5', T * 1.4); body.add(ops);
+    both(body, rect(-.043, .07, -.024, .074), '#8d9096', T * .8, .0007); both(body, rect(-.043, .1, -.024, .103), '#8d9096', T * .8, .0007);
+    both(body, rect(-.038, .08, -.03, .092), '#c9c5bb', T * .8, .0007);
+    const rcu = cardPiece(shapeOf([[.016, .077], [.029, .078], [.029, .096], [.016, .097]]), '#9da1a8', T * 1.8); body.add(rcu);              // boîtier de commande
+    both(rcu, circle(.0016, .0225, .091), '#2b2b2e', T, .0006); both(rcu, rect(.019, .081, .026, .084), '#c43b30', T, .0006);
+    both(body, circle(.0022, .011, .069), '#c43b30', T / 2, .0012); both(body, circle(.0022, .005, .061), '#2f5ea8', T / 2, .0012);          // raccords rouge et bleu
+    both(body, rect(-.02, .049, .02, .053), shade(suit, .8), T / 2, .0007);
+    if (o.camera) { const cam = cardPiece(rect(.024, .1, .034, .11), '#c7c8ca', .009); body.add(cam); both(cam, circle(.0028, .034, .105), '#1d1d1f', .0045, .001); }
+    const head = new THREE.Group(); head.position.set(.002, .134, 0); body.add(head);
+    head.add(cardPiece(rect(-.016, -.027, .016, -.02), metal, T * 1.4));                                                     // anneau de col
+    head.add(cardPiece(circle(.0245), '#f3f1ec', T));                                                                         // coque du casque
+    const vis = []; for (let k = 0; k <= 16; k++) { const a = -.95 + k / 16 * 1.75; vis.push([Math.cos(a) * .0215, Math.sin(a) * .0215 - .001]); } vis.push([-.002, .012], [-.002, -.012]);
+    if (o.visor === 'down') {
+      both(head, shapeOf(vis), '#d4a032', T / 2, .0012, foilMat('#d9a53a', { metal: .7, rough: .3 }));
+      both(head, shapeOf([[.009, .012], [.016, .007], [.017, .009], [.0105, .0135]]), '#fff6dc', T / 2 + .0012, .0005);   // reflet
+    } else {
+      both(head, shapeOf(vis), '#2e3640', T / 2, .0008);                                                                      // bulle ouverte
+      both(head, circle(.0125, .007, -.002), skin, T / 2 + .0008, .0008);                                                     // visage
+      both(head, circle(.0016, .0115, .002), '#1c1614', T / 2 + .0016, .0006);                                                // œil
+      both(head, rect(.008, .0052, .0145, .0064), o.hair || '#6b4a32', T / 2 + .0016, .0005);                                 // sourcil
+      both(head, shapeOf([[.0175, -.002], [.0205, -.004], [.0175, -.0055]]), shade(skin, .9), T / 2 + .0016, .0005);          // nez
+      both(head, shapeOf([[.012, -.0085], [.0175, -.008], [.0165, -.0068]]), '#a5584c', T / 2 + .0016, .0005);               // bouche
+      both(head, circle(.0026, .006, -.006), '#e39b86', T / 2 + .0016, .0004);                                                // joue
+      both(head, shapeOf([[-.004, .0215], [.012, .0205], [.02, .014], [.0145, .0168], [-.002, .019]]), '#d9a53a', T / 2 + .001, .001, foilMat('#d9a53a', { metal: .7, rough: .3 }));   // visière relevée
+    }
+    both(head, rect(-.022, .002, -.008, .006), '#d8d5ce', T / 2, .0007);                                                     // nervure de la coque
+    for (const side of [-1, 1]) {
+      const am = new THREE.Group(); am.position.set(0, .103, side * .009); body.add(am);
+      const ac = side < 0 ? dark : suit;
+      am.add(cardPiece(shapeOf([[-.0078, .004], [.0078, .004], [.0071, -.022], [.0064, -.039], [-.0064, -.039], [-.0071, -.022]]), ac, T));
+      for (let k = 0; k < 2; k++) both(am, rect(-.0068, -.019 - k * .003, .0068, -.018 - k * .003), shade(ac, .8), T / 2, .0005);
+      both(am, rect(-.0066, -.0425, .0066, -.0385), metal, T / 2, .0009);                                                     // bague de poignet
+      am.add(cardPiece(shapeOf([[-.006, -.042], [.006, -.042], [.0072, -.049], [.0052, -.0565], [-.002, -.0575], [-.0062, -.0515]]), '#e2ded6', T));
+      both(am, shapeOf([[.0072, -.049], [.0052, -.0565], [-.002, -.0575], [-.0005, -.0535], [.004, -.052]]), glove, T / 2, .0007);   // bouts des doigts bleus
+      if (side > 0) {                                                                                                         // écusson américain sur l'épaule
+        both(am, rect(-.0052, -.012, .0052, -.0045), '#f2efe6', T / 2, .0007);
+        for (let k = 0; k < 3; k++) both(am, rect(-.0052, -.012 + k * .0026, .0052, -.0108 + k * .0026), '#b83a33', T / 2 + .0007, .0004);
+        both(am, rect(-.0052, -.0075, -.0008, -.0045), '#27447e', T / 2 + .0011, .0004);
+      }
+      arms.push(am);
+    }
+    brad(0, .103, .011); brad(0, .054, .01);
     g.userData.head = head;
   } else if (kind === 'dog') {
     const c = o.body || '#d9a441', l = o.legs || '#5a3d2b';
@@ -1291,16 +1539,17 @@ export function puppet(o = {}, kind = 'person') {
   const head = g.userData.head;
   [...legs, ...arms].forEach(l => bake(l)); if (head) bake(head);
   bake(body, { skip: [...legs, ...arms, head].filter(Boolean) });
-  return { g, body, legs, arms, kind, s };
+  return { g, body, legs, arms, kind: kind === 'astronaut' ? 'person' : kind, suit: kind === 'astronaut', s };
 }
-// pose d'un pantin (temps saccadé). mode : walk · run · idle · cheer · push · point · wave · sit
+// pose d'un pantin (temps saccadé). mode : walk · run · lope · hop · idle · cheer · push · point · wave · sit · salute · reach · climb · carry · photo
 export function posePuppet(p, t, mode = 'walk', ph = 0) {
-  const ts = step12(t), rate = mode === 'run' ? 16 : 9, c = osc(ts, rate, ph), c2 = osc(ts, rate, ph + Math.PI / 2);
-  const moving = mode === 'walk' || mode === 'run' || mode === 'push', amp = mode === 'run' ? .7 : moving ? .45 : 0;
+  const ts = step12(t), rate = mode === 'run' ? 16 : mode === 'lope' ? 7 : mode === 'hop' ? 6 : 9, c = osc(ts, rate, ph), c2 = osc(ts, rate, ph + Math.PI / 2);
+  const moving = mode === 'walk' || mode === 'run' || mode === 'push' || mode === 'lope', amp = mode === 'run' ? .7 : mode === 'lope' ? .6 : moving ? .45 : 0;
   if (p.kind === 'person') { p.legs[0].rotation.z = c * amp; p.legs[1].rotation.z = -c * amp; }
   else p.legs.forEach((l, i) => l.rotation.z = (i === 0 || i === 3 ? 1 : -1) * c * (moving ? .5 : 0));
   p.body.position.y = moving ? Math.abs(c) * .005 : 0;
-  p.body.rotation.z = mode === 'run' ? -.12 : mode === 'push' ? -.2 : moving ? c * .05 : 0;
+  p.body.rotation.z = mode === 'run' ? -.12 : mode === 'push' ? -.2 : mode === 'lope' ? -.08 : moving ? c * .05 : 0;
+  if (mode === 'lope') p.body.position.y = Math.abs(c) * .014;
   if (!p.arms.length) return;
   const [back, front] = p.arms;
   back.rotation.z = -c * amp * 1.1; front.rotation.z = c * amp * 1.1;
@@ -1310,6 +1559,16 @@ export function posePuppet(p, t, mode = 'walk', ph = 0) {
   if (mode === 'push') { back.rotation.z = front.rotation.z = 1.4; }
   if (mode === 'point') { front.rotation.z = 1.55; back.rotation.z = 0; }
   if (mode === 'sit') { p.legs.forEach(l => l.rotation.z = 1.5); p.body.position.y = -.045; }
+  if (mode === 'salute') { front.rotation.z = 2.35; back.rotation.z = 0; }
+  if (mode === 'photo') { front.rotation.z = 1.25; back.rotation.z = 1.05; }
+  if (mode === 'carry') { front.rotation.z = .95; back.rotation.z = .8; }
+  if (mode === 'reach') { p.body.rotation.z = -.42; front.rotation.z = .35 + .1 * Math.max(0, c); back.rotation.z = -.2; p.legs[0].rotation.z = .42; p.legs[1].rotation.z = .1; }
+  if (mode === 'climb') { back.rotation.z = 2.5 + .25 * c; front.rotation.z = 2.5 - .25 * c; p.legs[0].rotation.z = .35 * Math.max(0, c); p.legs[1].rotation.z = .35 * Math.max(0, -c); }
+  if (mode === 'hop') {                                   // bonds de kangourou : pieds joints, paraboles lentes
+    const u = mod(cyc(ts, Math.max(1, Math.round(rate * TL.D / (2 * Math.PI)))) + ph / (2 * Math.PI), 1);
+    p.body.position.y = .034 * 4 * u * (1 - u); p.legs.forEach(l => l.rotation.z = -.25 + .35 * (1 - 4 * u * (1 - u)));
+    back.rotation.z = .5; front.rotation.z = .7; p.body.rotation.z = -.1;
+  }
 }
 // acteur : pantin qui se dresse à t0 puis suit des images-clés [[t, [x, z]], ...].
 // La pose se déduit de la vitesse (idle / walk / run) ; pose(t, auto) peut la forcer ; face(t) → [x, z] point regardé à l'arrêt.
@@ -1352,10 +1611,16 @@ export const lights = {
 // LOOK se règle dans scene.js ; run({ look: t => ({...}) }) peut surcharger à chaque instant (orage, crépuscule, nuit).
 export const LOOK = { key: '#fff0db', keyDir: [-5, 8.5, 6.5], hemi: '#dbe6ff', rim: '#bcd4ff', bg: '#14100d', keyI: 4.2, hemiI: .38, rimI: .9, glow: 0, spotI: 5.2 };
 // jour : se lève avec la double page, baisse quand la page presse le décor (lumière de lecture pour l'épilogue), s'éteint à la fermeture
-export const dayAmount = t => smooth(prog(t, TL.spread[0] + .3, TL.spread[1] + .6)) * (1 - .6 * smooth(prog(t, TL.press[0] + 1.6, TL.press[1] + .3)) - .4 * smooth(prog(t, TL.close[0], TL.close[0] + 1.6)));
+const pageAt = t => { const P = pagesTL(); let k = 0; for (let i = 1; i < P.length; i++) if (t >= P[i].open[0]) k = i; return k; };
+export const dayAmount = t => {
+  const P = pagesTL(), k = pageAt(t), p = P[k], base = k ? .4 : 0;   // d'une page à l'autre, la lumière de lecture (0,4) remonte au jour
+  return (base + (1 - base) * smooth(prog(t, p.open[0] + .3, p.open[1] + .6))) * (1 - .6 * smooth(prog(t, p.press[0] + 1.6, p.press[1] + .3)))
+    - (k === P.length - 1 ? .4 * smooth(prog(t, TL.close[0], TL.close[0] + 1.6)) : 0);
+};
 // le projecteur suit ce qu'on lit : le livre fermé, la double page qui s'ouvre, puis l'épilogue
 const spotAim = t => {
-  const a = smooth(prog(t, TL.spread[0], TL.spread[1])), b = smooth(prog(t, TL.press[0] + 1, TL.press[1])), c = smooth(prog(t, TL.close[0] + .4, TL.close[1]));
+  const P = pagesTL(), k = pageAt(t), p = P[k], last = k === P.length - 1;
+  const a = smooth(prog(t, p.open[0], p.open[1])), b = smooth(prog(t, p.press[0] + 1, p.press[1])), c = last ? smooth(prog(t, TL.close[0] + .4, TL.close[1])) : smooth(prog(t, p.turn[0], p.turn[1]));
   const e = Math.max(0, b - c), o = Math.max(0, a - Math.max(b, c));
   return [0, .2 + 1.0 * o + 3.0 * e, -.4 - 1.2 * o - 3.4 * e];
 };
@@ -1423,11 +1688,24 @@ function resize() {
 
 // ================================================================ lecteur + caméra libre
 // run({ title, subtitle, camera: [[t, [pos], [cible]], ...], look: t => ({ ...surcharges de LOOK }), aperture })
+// caméra en plans : [{ t: [a, b], from: [pos, cible], to: [pos, cible], ease }] ; entre deux plans, une coupe franche
+// (ou un enchaînement si `from` reprend le `to` précédent). Chaque plan est un mouvement simple et lent : travelling,
+// panoramique, grue. Le dernier plan doit finir là où le premier commence (boucle).
+export function shotCamera(shots) {
+  return t => {
+    t = mod(t, TL.D);
+    let s = shots[0]; for (const sh of shots) if (sh.t[0] <= t) s = sh;
+    const u = (s.ease || smooth)(prog(t, s.t[0], s.t[1]));
+    return { p: s.from[0].map((v, k) => lerp(v, s.to[0][k], u)), q: s.from[1].map((v, k) => lerp(v, s.to[1][k], u)) };
+  };
+}
 export function run(cfg) {
-  const D = TL.D, camFn = cameraLoop(cfg.camera);
+  const SLOW = TL.slow || 1, D = TL.D * SLOW, camFn = cfg.shots ? shotCamera(cfg.shots) : cameraLoop(cfg.camera);
   scene.traverse(o => { if (o.isMesh && !o.userData.noShadow) { o.castShadow = true; o.receiveShadow = true; } else if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   // ---- repli du monde dans le livre (voir foldWorldIntoBook)
   const updateFold = BOOK.built ? foldWorldIntoBook() : () => {};
+  setPageCtx(0);
+  const multi = PAGES.length > 1, pageSet = new Set(PAGES.map(P => P.world));
   const free = { on: false, controls: null, keys: new Set() };
   function updateCamera(t) {
     if (free.on) return camera.position.distanceTo(free.controls.target);
@@ -1438,42 +1716,126 @@ export function run(cfg) {
     if (ov) { const c = ov.split(',').map(Number); camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); return Math.hypot(c[0] - c[3], c[1] - c[4], c[2] - c[5]); }
     return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
   }
-  function renderAt(t) {
-    t = mod(t, D);
-    for (const f of updaters) f(t);
+  function renderAt(tReal) {
+    tReal = mod(tReal, D); const t = tReal / SLOW;          // temps de la scène
+    runUpdaters(t);
     updateFold(t);
     updateLook(t, cfg.look?.(t));
     const dist = updateCamera(t);
     bokeh.uniforms.focus.value = dist;
     bokeh.uniforms.aperture.value = (cfg.aperture ?? .0035) * clamp(2.2 / dist, .35, 1.5);
-    finish.uniforms.time.value = t;
+    finish.uniforms.time.value = tReal;
     composer.render();
   }
   // ---- audit des apparitions : une pièce posée dans world sans life() ni bâtisseur est visible dès l'ouverture
   // du livre (elle flotte au-dessus de la page avant que le monde ne se construise). On simule la chronologie
   // sans rendre d'image et on liste toute pièce en relief déjà visible au début de la double page.
-  function auditAppearances({ at = Math.min(TL.build[0], TL.spread[1]) - .02, minTop = .06, minSize = .004 } = {}) {
-    const box = new THREE.Box3(), size = new THREE.Vector3(), sc = new THREE.Vector3(), out = [];
-    for (const f of updaters) f(at); updateFold(at);
-    world.updateMatrixWorld(true);
-    world.children.forEach((child, idx) => {
-      let panel = false; child.traverse(o => { if (o.userData.onPanel) panel = true; });
-      if (panel || child.userData.noFold) return;
-      child.traverseVisible(o => {
-        if (!o.isMesh || o.userData.noAudit) return;
-        let p = o, on = false; while (p && p !== world) { if (p.userData.onPanel) on = true; p = p.parent; }
-        if (on) return;
-        o.getWorldScale(sc); if (Math.min(Math.abs(sc.x), Math.abs(sc.y), Math.abs(sc.z)) < .05) return;   // encore « écrasée » par son apparition
-        const m = Array.isArray(o.material) ? o.material[0] : o.material;
-        if (m && (m.opacity === 0 || m.visible === false)) return;
-        box.setFromObject(o); box.getSize(size);
-        if (box.max.y < minTop || Math.max(size.x, size.y, size.z) < minSize) return;
-        out.push({ worldChild: idx, name: o.name || child.name || '', color: m?.color ? '#' + m.color.getHexString() : '', top: +box.max.y.toFixed(3),
-          center: box.getCenter(new THREE.Vector3()).toArray().map(v => +v.toFixed(2)), size: size.toArray().map(v => +v.toFixed(3)) });
+  function auditAppearances({ at = null, minTop = .06, minSize = .004 } = {}) {
+    const box = new THREE.Box3(), size = new THREE.Vector3(), sc = new THREE.Vector3(), out = [], PT = pagesTL();
+    let at0 = null;
+    PAGES.forEach((P, pk) => {                       // chaque page est vérifiée au début de sa propre double page
+      const tA = at ?? Math.min(PT[pk].build[0], PT[pk].open[1]) - .02; at0 ??= tA;
+      runUpdaters(tA); updateFold(tA);
+      scene.updateMatrixWorld(true);
+      if (!P.world.visible) return;
+      P.world.children.forEach((child, idx) => {
+        let panel = false; child.traverse(o => { if (o.userData.onPanel) panel = true; });
+        if (panel || child.userData.noFold) return;
+        child.traverseVisible(o => {
+          if (!o.isMesh || o.userData.noAudit) return;
+          let p = o, on = false; while (p && !pageSet.has(p)) { if (p.userData.onPanel) on = true; p = p.parent; }
+          if (on) return;
+          o.getWorldScale(sc); if (Math.min(Math.abs(sc.x), Math.abs(sc.y), Math.abs(sc.z)) < .05) return;   // encore « écrasée » par son apparition
+          const m = Array.isArray(o.material) ? o.material[0] : o.material;
+          if (m && (m.opacity === 0 || m.visible === false)) return;
+          box.setFromObject(o); box.getSize(size);
+          if (box.max.y < minTop + P.y || Math.max(size.x, size.y, size.z) < minSize) return;
+          out.push({ page: multi ? pk + 1 : undefined, at: +tA.toFixed(2), worldChild: idx, name: o.name || child.name || '', color: m?.color ? '#' + m.color.getHexString() : '', top: +box.max.y.toFixed(3),
+            center: box.getCenter(new THREE.Vector3()).toArray().map(v => +v.toFixed(2)), size: size.toArray().map(v => +v.toFixed(3)) });
+        });
       });
     });
-    return { at, count: out.length, items: out };
+    return { at: at0, count: out.length, items: out };
   }
+  // z-fighting : deux faces de pièces différentes dans le même plan (écart < eps) qui se recouvrent → elles scintillent.
+  // Analyse au niveau des triangles, donc aussi à l'intérieur des assemblages cuits (bake). Instant : monde construit.
+  function auditZFight(o = {}) {                     // chaque page est vérifiée juste avant d'être pressée
+    const PT = pagesTL();
+    if (o.at != null || !multi) return zfightAt({ ...o, at: o.at ?? PT[0].press[0] - .05 });
+    const rs = PAGES.map((P, k) => { const r = zfightAt({ ...o, at: PT[k].press[0] - .05 }); r.items.forEach(it => it.page = k + 1); return r; });
+    const items = rs.flatMap(r => r.items);
+    return { at: rs[0].at, count: items.length, items };
+  }
+  function zfightAt({ at, eps = .0001, minArea = 2e-6, minTris = 20 } = {}) {
+    runUpdaters(at); updateFold(at);
+    scene.updateMatrixWorld(true);
+    const buckets = new Map(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3();
+    const meshes = [];
+    scene.traverseVisible(o => {
+      if (!o.isMesh || o.userData.noZCheck || !o.geometry?.attributes?.position) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!m || m.visible === false || (m.transparent && m.opacity < .99) || m.depthWrite === false || m.polygonOffset) return;
+      let s = o; while (s) { if (!s.visible) return; s = s.parent; }
+      const id = meshes.length; meshes.push(o);
+      const pos = o.geometry.attributes.position, col = o.geometry.attributes.color, idx = o.geometry.index, nt = (idx ? idx.count : pos.count) / 3, mw = o.matrixWorld;
+      for (let i = 0; i < nt; i++) {
+        const ia = idx ? idx.getX(3 * i) : 3 * i, ib = idx ? idx.getX(3 * i + 1) : 3 * i + 1, ic = idx ? idx.getX(3 * i + 2) : 3 * i + 2;
+        A.fromBufferAttribute(pos, ia).applyMatrix4(mw); B.fromBufferAttribute(pos, ib).applyMatrix4(mw); C.fromBufferAttribute(pos, ic).applyMatrix4(mw);
+        N.subVectors(B, A).cross(E.subVectors(C, A)); const area = N.length() / 2; if (area < minArea) continue; N.normalize();
+        if (N.y < -.7) continue;   // dessous des pièces : posé sur un support, jamais vu
+        const ax = Math.abs(N.x) > Math.abs(N.y) ? (Math.abs(N.x) > Math.abs(N.z) ? 0 : 2) : (Math.abs(N.y) > Math.abs(N.z) ? 1 : 2);
+        const pr = v => ax === 0 ? [v.y, v.z] : ax === 1 ? [v.x, v.z] : [v.x, v.y];
+        const d = N.dot(A), key = `${Math.round(N.x * 40)},${Math.round(N.y * 40)},${Math.round(N.z * 40)}`;
+        const tri = { mesh: id, d, n: N.toArray(), pts: [pr(A), pr(B), pr(C)], c: [(A.x + B.x + C.x) / 3, (A.y + B.y + C.y) / 3, (A.z + B.z + C.z) / 3], area,
+          col: col ? col.getX(ia) + col.getY(ia) * 3 + col.getZ(ia) * 9 : 0 };
+        const kd = Math.floor(d / eps);
+        (buckets.get(key + '|' + kd) || buckets.set(key + '|' + kd, []).get(key + '|' + kd)).push(tri);
+      }
+    });
+    // recouvrement 2D de deux triangles, réduits vers leur centre pour ignorer les simples arêtes communes
+    const shrink = t => { const cx = (t[0][0] + t[1][0] + t[2][0]) / 3, cy = (t[0][1] + t[1][1] + t[2][1]) / 3; return t.map(([x, y]) => [cx + (x - cx) * .9, cy + (y - cy) * .9]); };
+    const sep = (P, Q) => { for (const T of [P, Q]) for (let i = 0; i < 3; i++) {
+      const [x1, y1] = T[i], [x2, y2] = T[(i + 1) % 3], nx = y1 - y2, ny = x2 - x1;
+      let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+      for (const [x, y] of P) { const v = x * nx + y * ny; a0 = Math.min(a0, v); a1 = Math.max(a1, v); }
+      for (const [x, y] of Q) { const v = x * nx + y * ny; b0 = Math.min(b0, v); b1 = Math.max(b1, v); }
+      if (a1 <= b0 || b1 <= a0) return true; } return false; };
+    const ray = new THREE.Raycaster(), cache = new Map();
+    const covered = (c, n) => { const k = c.map(v => Math.round(v / .004)).join(','); if (cache.has(k)) return cache.get(k);
+      ray.set(new THREE.Vector3(...c).addScaledVector(new THREE.Vector3(...n), .0004), new THREE.Vector3(...n)); ray.near = 0; ray.far = .02;
+      const hit = ray.intersectObjects(meshes, false).length > 0; cache.set(k, hit); return hit; };
+    const pairs = new Map();
+    for (const [k, list] of buckets) {
+      const [nk, kd] = k.split('|'), next = buckets.get(nk + '|' + (+kd + 1)) || [];
+      const all = list.concat(next.map(t => ({ ...t, nb: true })));
+      if (all.length < 2) continue;
+      const grid = new Map(), G = .04;
+      all.forEach((t, i) => { t.s = shrink(t.pts); const xs = t.s.map(p => p[0]), ys = t.s.map(p => p[1]);
+        for (let gx = Math.floor(Math.min(...xs) / G); gx <= Math.floor(Math.max(...xs) / G); gx++) for (let gy = Math.floor(Math.min(...ys) / G); gy <= Math.floor(Math.max(...ys) / G); gy++) {
+          const c = gx + ',' + gy; (grid.get(c) || grid.set(c, []).get(c)).push(i); } });
+      const seen = new Set();
+      for (const cell of grid.values()) for (let a = 0; a < cell.length; a++) for (let b = a + 1; b < cell.length; b++) {
+        const i = cell[a], j = cell[b], P = all[i], Q = all[j]; if (P.nb && Q.nb) continue;
+        const sk = i * 1e6 + j; if (seen.has(sk)) continue; seen.add(sk);
+        if (Math.abs(P.d - Q.d) > eps || sep(P.s, Q.s)) continue;
+        if (P.mesh === Q.mesh && Math.abs(P.col - Q.col) < .4) continue;   // même maillage, papiers de teintes voisines : invisible
+        // seulement si la zone en conflit est à l'air libre : une couche posée juste au-dessus la cache
+        const S = P.area < Q.area ? P : Q;
+        if (covered(S.c, S.n)) continue;
+        const pk = Math.min(P.mesh, Q.mesh) + '-' + Math.max(P.mesh, Q.mesh), r = pairs.get(pk) || pairs.set(pk, { n: 0, a: P.mesh, b: Q.mesh, at: S.c, gap: Math.abs(P.d - Q.d), nrm: S.n.map(v => +v.toFixed(2)) }).get(pk);
+        r.n++;
+      }
+    }
+    const desc = o => { const m = Array.isArray(o.material) ? o.material[0] : o.material; let w = o; while (w.parent && !pageSet.has(w.parent) && w.parent !== scene) w = w.parent;
+      const pw = pageSet.has(w.parent) ? w.parent : null, pn = multi && pw ? `page ${PAGES.findIndex(P => P.world === pw) + 1}, ` : '';
+      return `${o.name || w.name || o.type}${m?.color ? ' #' + m.color.getHexString() : ''}${pw ? ' (' + pn + 'world.children[' + pw.children.indexOf(w) + '])' : ''}`; };
+    const agg = new Map();   // regroupe par pièce de `world` (un assemblage cuit compte une fois)
+    for (const r of pairs.values()) { const a = desc(meshes[r.a]), b = desc(meshes[r.b]), k = a === b ? a : [a, b].sort().join(' ↔ ');
+      const g = agg.get(k) || agg.set(k, { a, b: a === b ? '(à l\'intérieur de la même pièce)' : b, triangles: 0, at: r.at.map(v => +v.toFixed(3)), gap: +r.gap.toFixed(5) }).get(k); g.triangles += r.n; g.normal ??= r.nrm; }
+    const all = [...agg.values()].sort((x, y) => y.triangles - x.triangles), items = all.filter(x => x.triangles >= minTris);   // en dessous : bords qui se frôlent, invisible
+    return { at, count: items.length, items };
+  }
+  window.auditZFight = auditZFight; window.__dbg = { world: PAGES[0].world, pages: PAGES.map(P => P.world), scene };
   window.auditAppearances = auditAppearances;
   // couverture à plat, pour l'étagère : couleur, masque d'or (G = rugosité, B = métal) et relief, réduits à w pixels de large
   window.exportCover = (w = 1024) => Object.fromEntries(Object.entries(BOOK.coverCanvases || {}).map(([k, cv]) => {
@@ -1481,7 +1843,7 @@ export function run(cfg) {
     c.getContext('2d').drawImage(cv, 0, 0, c.width, c.height);
     return [k, c.toDataURL(k === 'couleur' ? 'image/jpeg' : 'image/png', .9)];
   }));
-  window.renderAt = renderAt; window.DURATION = D; window.camAt = t => camFn(t); window.ready = true;
+  window.renderAt = renderAt; window.renderInfo = () => { let n = 0; scene.traverse(o => { if (o.isMesh) n++; }); return { meshes: n, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }; window.DURATION = D; window.SLOW = SLOW; window.shotStarts = cfg.shots ? cfg.shots.map(s => s.t[0] * SLOW) : null; window.camAt = t => camFn(t / SLOW); window.ready = true;
   if (!CAPTURE) setTimeout(() => {
     const r = auditAppearances(); renderAt(0);
     if (r.count) console.warn(`⚠ ${r.count} pièce(s) visible(s) avant la construction (t = ${r.at.toFixed(2)} s) : enveloppe-les dans life() / un bâtisseur`, r.items);
@@ -1521,7 +1883,7 @@ export function run(cfg) {
   const setFree = on => {
     free.on = on; controls.enabled = on; $('fb').textContent = on ? '🎬 Film (C)' : '🎥 Caméra libre (C)';
     help.style.display = on && !hidden ? 'block' : 'none';
-    if (on) { const { q } = camFn(t); controls.target.set(...q); controls.update(); }
+    if (on) { const { q } = camFn(t / SLOW); controls.target.set(...q); controls.update(); }
   };
   setFree(false);
   $('fb').onclick = () => setFree(!free.on);
@@ -1567,4 +1929,74 @@ export function run(cfg) {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
+}
+
+// ================================================================ briques ajoutées pour la montgolfière
+// corde / suspente / amarre animée : cylindre unitaire réorienté entre deux points à chaque image
+export function liveRope(parent, { r = .0012, color = '#cbb68a', segs = 6 } = {}) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, segs, 1), paperMat(color)); m.castShadow = true; parent.add(m);
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3();
+  return { mesh: m, set(a, b) {
+    A.set(a[0], a[1], a[2]); B.set(b[0], b[1], b[2]); const L = A.distanceTo(B);
+    m.position.copy(A).add(B).multiplyScalar(.5); m.scale.set(r, Math.max(1e-4, L), r);
+    if (L > 1e-6) m.quaternion.setFromUnitVectors(up, d.copy(B).sub(A).normalize());
+  } };
+}
+// animaux de basse-cour en papier (même construction que les pantins : cartes à attaches, avant = +x)
+// kind : 'sheep' | 'rooster' | 'duck' → { g, body, legs, wing, head, s }
+export function barnAnimal(kind, { scale = 1 } = {}) {
+  uvScale(6);
+  const T = .004, g = new THREE.Group(), body = new THREE.Group(); g.add(body); g.scale.setScalar(scale);
+  const both = (parent, shp, col, z0, th = .001) => { for (const sg of [1, -1]) { const m = cardPiece(shp, col, th, null, { cut: false }); m.position.z = sg * (z0 + th / 2); parent.add(m); } };
+  const scallop = (cx, cy, rx, ry, n, bump) => { const pts = []; for (let i = 0; i < n * 6; i++) { const a = i / (n * 6) * Math.PI * 2, k = 1 + bump * Math.abs(Math.sin(a * n / 2)); pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]); } return shapeOf(pts); };
+  const legs = []; let wing = null, head = null;
+  if (kind === 'sheep') {
+    const fleece = '#efe8d6', dark = '#3a322e';
+    for (const [x, side] of [[-.022, -1], [-.022, 1], [.02, -1], [.02, 1]]) {
+      const lg = new THREE.Group(); lg.position.set(x, .026, side * .004); body.add(lg);
+      lg.add(cardPiece(shapeOf([[-.0035, 0], [.0035, 0], [.003, -.022], [.004, -.026], [-.0035, -.026]]), side < 0 ? shade(dark, .8) : dark, T)); legs.push(lg);
+    }
+    body.add(cardPiece(scallop(0, .038, .034, .02, 9, .18), fleece, T * 1.6));
+    both(body, scallop(-.002, .04, .026, .014, 7, .22), shade(fleece, .92), T * .8);           // seconde toison, plus serrée
+    both(body, scallop(.004, .043, .015, .008, 5, .3), shade(fleece, 1.04), T * .8 + .001);     // boucles du dessus
+    head = new THREE.Group(); head.position.set(.032, .05, 0); body.add(head);
+    head.add(cardPiece(shapeOf([[-.006, .004], [.004, .008], [.016, .002], [.019, -.006], [.014, -.011], [.002, -.008], [-.006, -.004]]), dark, T));
+    both(head, shapeOf([[-.004, .005], [-.012, .009], [-.013, .005], [-.005, .001]]), shade(dark, 1.25), T / 2, .0008);   // oreille
+    both(head, circle(.0016, .006, .002), '#f2e3b0', T / 2, .0007); both(head, circle(.0008, .0065, .002), '#141010', T / 2 + .0007, .0005);
+    both(head, scallop(-.003, .007, .007, .004, 5, .3), fleece, T / 2 + .0002, .0008);           // toupet
+    const tail = cardPiece(scallop(-.036, .044, .006, .005, 4, .3), fleece, T); body.add(tail);
+  } else if (kind === 'rooster') {
+    const plum = '#a8471f', hackle = '#d98a2b', tailC = '#22362e';
+    for (const side of [-1, 1]) {
+      const lg = new THREE.Group(); lg.position.set(.002, .018, side * .003); body.add(lg);
+      lg.add(cardPiece(shapeOf([[-.0012, 0], [.0012, 0], [.0012, -.016], [.007, -.018], [.007, -.019], [-.004, -.019], [-.0012, -.017]]), '#d8a83a', T * .6)); legs.push(lg);
+    }
+    body.add(cardPiece(shapeOf([[-.016, .026], [-.006, .018], [.01, .018], [.017, .026], [.018, .036], [.012, .042], [-.004, .04], [-.016, .034]]), plum, T));
+    for (let k = 0; k < 5; k++) { const a = .5 + k * .32; const tl = cardPiece(shapeOf([[0, 0], [Math.cos(a) * .006, Math.sin(a) * .006], [-.02 * Math.cos(k * .3) - .004, .028 + k * .004], [-.026 + k * .003, .03 + k * .005], [-.003, .004]]), k % 2 ? tailC : shade(tailC, 1.35), T * .5); tl.position.set(-.014, .032, (k - 2) * .0012); body.add(tl); }
+    head = new THREE.Group(); head.position.set(.016, .046, 0); body.add(head);
+    head.add(cardPiece(shapeOf([[-.008, -.01], [.002, -.012], [.006, -.004], [.006, .004], [0, .007], [-.006, .004]]), hackle, T));
+    head.add(cardPiece(shapeOf([[.005, .001], [.012, -.0005], [.005, -.003]]), '#e3b23c', T * .7));                     // bec
+    both(head, shapeOf(zigzag(-.004, .006, .005, .006, 6).concat([[.006, .004], [-.004, .004]])), '#cc2a2a', T / 2, .0008);   // crête
+    both(head, shapeOf([[.003, -.003], [.006, -.004], [.005, -.01], [.002, -.009]]), '#cc2a2a', T / 2, .0008);           // barbillon
+    both(head, circle(.0012, .002, .001), '#f0c040', T / 2 + .0008, .0005); both(head, circle(.0006, .0023, .001), '#111', T / 2 + .0013, .0004);
+    wing = new THREE.Group(); wing.position.set(.006, .036, 0); body.add(wing);
+    for (const sg of [1, -1]) { const w = cardPiece(shapeOf([[0, 0], [-.004, .004], [-.022, .002], [-.026, -.004], [-.012, -.008]]), shade(plum, .8), .0012); w.position.z = sg * (T / 2 + .0011); wing.add(w); }
+  } else if (kind === 'duck') {
+    const white = '#f3f0e8';
+    for (const side of [-1, 1]) {
+      const lg = new THREE.Group(); lg.position.set(0, .012, side * .003); body.add(lg);
+      lg.add(cardPiece(shapeOf([[-.0012, 0], [.0012, 0], [.0012, -.01], [.007, -.012], [-.003, -.012]]), '#e08a2e', T * .6)); legs.push(lg);
+    }
+    body.add(cardPiece(shapeOf([[-.022, .024], [-.016, .014], [.004, .011], [.016, .016], [.018, .022], [.008, .028], [-.012, .029], [-.024, .03]]), white, T));
+    head = new THREE.Group(); head.position.set(.016, .034, 0); body.add(head);
+    head.add(cardPiece(shapeOf([[-.006, -.012], [-.002, -.012], [.002, -.004], [.006, -.002], [.007, .004], [.002, .008], [-.004, .006], [-.006, 0]]), white, T));
+    head.add(cardPiece(shapeOf([[.005, 0], [.016, -.002], [.016, -.004], [.006, -.004]]), '#e8902e', T * .7));          // bec plat
+    both(head, circle(.001, .002, .003), '#111', T / 2, .0005);
+    wing = new THREE.Group(); wing.position.set(.006, .024, 0); body.add(wing);
+    for (const sg of [1, -1]) { const w = cardPiece(shapeOf([[0, 0], [-.004, .004], [-.022, .003], [-.026, -.002], [-.01, -.006]]), '#d8d5cc', .0012); w.position.z = sg * (T / 2 + .0011); wing.add(w); }
+  }
+  uvScale(1);
+  legs.forEach(l => bake(l)); if (wing) bake(wing); if (head) bake(head);
+  bake(body, { skip: [...legs, wing, head].filter(Boolean) });
+  return { g, body, legs, wing, head, s: scale };
 }

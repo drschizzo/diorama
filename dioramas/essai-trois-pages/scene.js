@@ -12,7 +12,7 @@
 import {
   THREE, TL, timeline, seed, R, symBlob, blob, popupBook, page, groundPiece, contourHill, foldHouse, popTree, grassTuft,
   scatter, ribbon, skyTheatre, patches, blockers, run,
-} from '../../moteur/engine.js';
+} from 'diorama';   // le moteur, dans la version fixée par la fiche (champ « moteur »)
 import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 
 timeline({ pages: [22, 20, 20] });

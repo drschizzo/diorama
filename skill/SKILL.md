@@ -38,7 +38,8 @@ Tout vit dans un seul projet, `~/Documents/Dev/Claude/diorama/` (noté `<projet>
 ```
 <projet>/
   diorama                 raccourci : ./diorama <commande> [nom] [options]
-  moteur/engine.js        le moteur papier, commun à tous les dioramas
+  moteur/engine.js        le moteur papier en développement (sa constante VERSION = la prochaine version à figer)
+  moteur/versions/        versions figées du moteur (<x.y.z>/engine.js) et registre.json (empreintes)
   moteur/capture.mjs      serveur, rendu, contrôles (stills, sheet, loopcheck, audit, zcheck, camcheck, video, vignettes, catalogue)
   moteur/catalogue.mjs    lit et valide les fiches, construit le catalogue
   index.html, etagere/    la bibliothèque : page d'entrée qui range tous les dioramas comme des livres
@@ -69,7 +70,13 @@ Le film doit ressembler à un stop-motion artisanal hors de prix, **jamais à un
 - **`renderAt(t)` pur et déterministe**, `t` modulo la durée : la capture image par image et la boucle parfaite en dépendent.
 - **puppeteer-core + Chrome** pour se relire (planches contact, raccord de boucle) et exporter, **ffmpeg** pour l'encodage.
 
-Le moteur est écrit : `<projet>/moteur/engine.js`, partagé par tous les dioramas. Pour chaque sujet on écrit **uniquement `scene.js`**. S'il manque une brique générique (un nouveau type de patron, de pantin, d'animal, de mécanisme), ajoute-la à `moteur/engine.js` sous la forme d'une fonction réutilisable et exportée : elle profitera aux dioramas suivants. Le moteur étant commun, **n'y fais que des ajouts** (nouvelles fonctions, nouvelles options à valeur par défaut neutre) ; si tu dois changer un comportement existant, vérifie ensuite les autres dioramas (`./diorama sheet <nom>` et `loopcheck` pour chacun). Un diorama qui dépend d'une ancienne version du moteur la garde dans son dossier (ex. `dioramas/expo-1889/engine-ancien.js`).
+Le moteur est écrit et **versionné**. Pour chaque sujet on écrit **uniquement `scene.js`** (et la fiche). La scène importe le moteur par son nom nu, `import { ... } from 'diorama'` ; c'est le champ `moteur` de la fiche qui choisit la version (l'importmap de `index.html`, généré par `./diorama lecteur`, pointe vers `moteur/versions/<version>/engine.js`). Les versions figées ne changent plus jamais : un diorama terminé rend donc toujours la même chose, quoi qu'on fasse ensuite au moteur.
+
+S'il manque une brique générique (un nouveau type de patron, de pantin, d'animal, de mécanisme), ajoute-la au moteur sous la forme d'une fonction réutilisable et exportée, elle profitera aux dioramas suivants :
+1. `./diorama moteur <nom> dev` : le diorama utilise `moteur/engine.js`, la version de développement ;
+2. ajoute la brique dans `moteur/engine.js` et augmente `VERSION` (ajout de brique ou d'option → version mineure, ex. 1.0.0 → 1.1.0 ; changement d'un rendu existant → version majeure, ex. 2.0.0) ;
+3. quand le diorama est fini : `./diorama figer --note 'ce qui a été ajouté'` (copie dans `moteur/versions/<VERSION>/`, refuse d'écraser une version existante), puis `./diorama moteur <nom> <VERSION>`.
+Les autres dioramas restent sur leur version : pas besoin de les revérifier. Ne modifie jamais un fichier de `moteur/versions/` (`./diorama catalogue` contrôle leurs empreintes). Pour passer un ancien diorama sur une version plus récente : `./diorama moteur <nom> <version>`, puis revérifie-le (sheet, audit, loopcheck).
 
 ## Déroulé
 
@@ -106,7 +113,7 @@ Rassemble ce qui rend la scène juste. Fais une vraie recherche web (pas seuleme
 cd ~/Documents/Dev/Claude/diorama && ./diorama nouveau <nom>     # ex. titanic-1912, mont-saint-michel, petit-chaperon-rouge
 ```
 
-Cela crée `dioramas/<nom>/` avec `index.html`, `scene.js` (l'exemple des frères Wright, à remplacer entièrement) et `diorama.json`, la fiche du diorama et installe les dépendances à la racine si besoin. `scene.js` importe le moteur depuis `../../moteur/engine.js`. Lis `references/api-moteur.md` et garde l'exemple sous les yeux comme modèle avant de le réécrire.
+Cela crée `dioramas/<nom>/` avec `scene.js` (l'exemple des frères Wright, à remplacer entièrement), `diorama.json` (la fiche, sur la version courante du moteur) et `index.html` (le lecteur, généré depuis la fiche : ne le modifie pas, relance `./diorama lecteur <nom>` si tu changes la fiche), et installe les dépendances à la racine si besoin. `scene.js` importe le moteur par `from 'diorama'`. Lis `references/api-moteur.md` et garde l'exemple sous les yeux comme modèle avant de le réécrire.
 
 ### La fiche `diorama.json`
 
@@ -114,7 +121,7 @@ Chaque diorama a une fiche (format : `<projet>/schema/diorama.schema.json`). C'e
 - `id` = nom du dossier ; `titre` (60 caractères au plus, frappé sur la couverture et le dos) ; `sousTitre` (lieu et date, ou accroche) ;
 - `famille` : `evenement`, `lieu` ou `fiction` (c'est le rayon de la bibliothèque) ; `date` (lisible) et `annee` (entier, négatif avant notre ère, `null` pour une fiction hors du temps : sert au tri) ; `lieu` ;
 - `resume` : deux ou trois phrases sur ce que montre le livre, au présent ;
-- `auteur`, `licence` (SPDX, par défaut `CC-BY-SA-4.0`), `langue` ;
+- `auteur`, `licence` (SPDX, par défaut `CC-BY-SA-4.0`), `langue` ; `moteur` (version figée `x.y.z`, ou `dev` : se change avec `./diorama moteur <nom> <version>`, qui régénère aussi le lecteur) ;
 - `livre` : `toile` et `or` (couleurs `#rrggbb`) ;
 - `affiche.t` : l'instant **à l'écran** (secondes, temps du lecteur, ralenti compris) le plus parlant, quand le décor est construit et l'action en cours, pour l'image d'aperçu ;
 - `tags`, `sources` (les références consultées) ; `essai: true` pour un diorama technique (rangé au rayon « Atelier »).

@@ -33,7 +33,7 @@ import {
   scene, world, G, TEX, paperSmoke, paperMat, foilMat, shade, jitter, flatPiece, cardPiece, shapeOf, shapeXZ, rect, circle, symBlob, blob, uvScale,
   group, onUpdate, dropIn, blockers, popupBook, groundPiece, contourHill, groundAt, crater, scatter, BOOK,
   skyTheatre, hangOnSky, paperGlobe, bake, patches, footprints, rod, curvedCard, tornPiece, litter, crumpleGeo, makeHinge, puppet, posePuppet, run,
-} from '../../moteur/engine.js';
+} from 'diorama';   // le moteur, dans la version fixée par la fiche (champ « moteur »)
 import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 
 timeline({ D: 36, slow: 1.6 });   // 36 s de scène jouées en 57,6 s

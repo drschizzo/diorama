@@ -3,6 +3,7 @@
 // Utilisé par le serveur (/catalogue.json, toujours à jour) et par ./diorama catalogue (fichier statique à publier).
 import fs from 'node:fs';
 import path from 'node:path';
+import { verifierMoteur, lecteurAJour } from './versions.mjs';
 
 // validateur minimal : les mots-clés de JSON Schema utilisés par schema/diorama.schema.json
 export function validate(v, s, at = 'fiche') {
@@ -29,12 +30,14 @@ export function validate(v, s, at = 'fiche') {
 
 export function buildCatalogue(root) {
   const schema = JSON.parse(fs.readFileSync(path.join(root, 'schema/diorama.schema.json'), 'utf8'));
-  const dir = path.join(root, 'dioramas'), livres = [], erreurs = [];
+  const dir = path.join(root, 'dioramas'), livres = [], erreurs = [], avertissements = [];
   for (const nom of fs.readdirSync(dir).sort()) {
     const f = path.join(dir, nom, 'diorama.json');
     if (!fs.existsSync(f)) { if (fs.existsSync(path.join(dir, nom, 'scene.js'))) erreurs.push(`${nom} : pas de diorama.json`); continue; }
     let m; try { m = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { erreurs.push(`${nom} : JSON invalide (${e.message})`); continue; }
     const pb = validate(m, schema); if (m.id !== nom) pb.push(`fiche.id : « ${m.id} » devrait être le nom du dossier « ${nom} »`);
+    if (!pb.length) { const mv = verifierMoteur(root, m.moteur); pb.push(...mv.erreurs); avertissements.push(...mv.avertissements.map(e => `${nom} : ${e}`));
+      if (!lecteurAJour(path.join(dir, nom))) pb.push('index.html ne correspond pas à la fiche : ./diorama lecteur ' + nom); }
     if (pb.length) { erreurs.push(...pb.map(e => `${nom} : ${e}`)); continue; }
     const ap = path.join(dir, nom, 'apercu'), infos = fs.existsSync(path.join(ap, 'infos.json')) ? JSON.parse(fs.readFileSync(path.join(ap, 'infos.json'), 'utf8')) : {};
     const img = n => fs.existsSync(path.join(ap, n)) ? `dioramas/${nom}/apercu/${n}` : null;
@@ -42,5 +45,5 @@ export function buildCatalogue(root) {
     livres.push({ ...fiche, url: `dioramas/${nom}/`, duree: infos.duree ?? null, pages: infos.pages ?? 1,
       images: { couverture: img('couverture.jpg'), or: img('couverture-or.png'), relief: img('couverture-relief.png'), affiche: img('affiche.jpg') } });
   }
-  return { version: 1, genere: new Date().toISOString(), livres, erreurs };
+  return { version: 1, genere: new Date().toISOString(), livres, erreurs, avertissements };
 }

@@ -5,6 +5,9 @@
 #   ./diorama serve [nom]               → l'étagère (tous les livres), ou le lecteur d'un diorama
 #   ./diorama vignettes [nom]           → aperçus pour l'étagère (couverture, affiche) ; sans nom : tous les dioramas
 #   ./diorama catalogue                 → valide les fiches et écrit catalogue.json
+#   ./diorama moteur <nom> [x.y.z|dev]  → version du moteur utilisée par un diorama (sans version : l'affiche)
+#   ./diorama figer [--note '…']        → fige moteur/engine.js sous sa VERSION dans moteur/versions/
+#   ./diorama lecteur [nom]             → régénère index.html depuis la fiche (sans nom : tous)
 #   ./diorama stills|sheet|loopcheck|audit|zcheck|camcheck|eval|video <nom> [options]   (voir moteur/capture.mjs)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -15,10 +18,12 @@ case "$cmd" in
     [ -n "$1" ] || { echo "usage : ./diorama nouveau <nom>"; exit 1; }
     [ -e "$here/dioramas/$1" ] && { echo "dioramas/$1 existe déjà"; exit 1; }
     cp -R "$here/skill/template" "$here/dioramas/$1"; mkdir -p "$here/dioramas/$1/frames"
-    auteur=$(git -C "$here" config user.name 2>/dev/null || echo auteur)
-    sed -i.bak -e "s/\"id\": \"[^\"]*\"/\"id\": \"$1\"/" -e "s/\"auteur\": \"\"/\"auteur\": \"$auteur\"/" "$here/dioramas/$1/diorama.json" && rm "$here/dioramas/$1/diorama.json.bak"
     [ -d "$here/node_modules" ] || (cd "$here" && npm install)
-    echo "→ dioramas/$1 (scene.js et diorama.json à réécrire)"; exit 0 ;;
+    auteur=$(git -C "$here" config user.name 2>/dev/null || echo auteur)
+    cd "$here/dioramas/$1" && exec node "$here/moteur/capture.mjs" preparer --auteur "$auteur" ;;
+  figer) cd "$here"; exec node "$here/moteur/capture.mjs" figer "$@" ;;
+  lecteur)
+    if [ -z "$1" ]; then for d in "$here"/dioramas/*/; do [ -f "$d/diorama.json" ] && (cd "$d" && node "$here/moteur/capture.mjs" lecteur); done; exit 0; fi ;;
   catalogue) cd "$here"; exec node "$here/moteur/capture.mjs" catalogue ;;
   vignettes)
     if [ -z "$1" ] || [ "${1#-}" != "$1" ]; then

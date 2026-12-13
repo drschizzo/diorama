@@ -8,7 +8,9 @@ Trois familles de sujets : **événements** historiques, **lieux** emblématique
 
 ```
 diorama                 raccourci : ./diorama <commande> [nom] [options]
-moteur/engine.js        moteur papier commun
+moteur/engine.js        moteur papier, version de développement
+moteur/versions/        versions figées du moteur + registre.json (empreintes)
+moteur/versions.mjs     versions, lecteurs générés, contrôles
 moteur/capture.mjs      serveur, rendu et contrôles (Chrome headless via puppeteer-core)
 moteur/catalogue.mjs    lit et valide les fiches diorama.json, construit le catalogue
 index.html, etagere/    la bibliothèque : page d'entrée en Three.js
@@ -38,6 +40,7 @@ npm install
 ./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4
 ./diorama vignettes [nom]                        # aperçus pour la bibliothèque (sans nom : tous)
 ./diorama catalogue                              # valide les fiches, écrit catalogue.json
+./diorama moteur <nom> [x.y.z|dev] · ./diorama figer · ./diorama lecteur [nom]
 ```
 
 ## La bibliothèque
@@ -58,9 +61,21 @@ Les chemins `--out` sont relatifs au dossier du diorama.
 | dossier | sujet |
 |---|---|
 | `apollo-11` | Premier pas sur la Lune, 21 juillet 1969 |
-| `expo-1889` | Exposition universelle de Paris, 1889 (moteur figé : `engine-ancien.js`) |
+| `expo-1889` | Exposition universelle de Paris, 1889 (moteur 0.9.0) |
 | `montgolfiere-1783` | La montgolfière de Versailles, 19 septembre 1783 |
 | `mur-berlin-1989` | La chute du mur de Berlin, 9-10 novembre 1989 |
 | `essai-trois-pages` | essai technique : un livre en trois doubles pages (village, forêt, lac) |
 
-Le moteur est partagé : n'y faire que des ajouts, ou revérifier les autres dioramas après un changement.
+## Versions du moteur
+
+Une scène importe le moteur par son nom nu (`from 'diorama'`). La version vient du champ `moteur` de sa fiche ; le lecteur `index.html` est **généré** depuis la fiche (`./diorama lecteur`) et son importmap pointe vers `moteur/versions/<version>/engine.js`. Les versions figées ne changent plus : un diorama publié rend toujours la même chose.
+
+```bash
+./diorama moteur <nom>              # version utilisée, versions disponibles
+./diorama moteur <nom> dev          # travailler sur moteur/engine.js (ajouter une brique)
+./diorama figer --note '…'          # figer moteur/engine.js sous sa VERSION
+./diorama moteur <nom> 1.1.0        # passer le diorama sur la nouvelle version
+./diorama lecteur [nom]             # régénérer index.html depuis la fiche
+```
+
+`./diorama catalogue` refuse une version inconnue, une version figée modifiée (empreinte sha256 de `registre.json`) et un lecteur qui ne correspond plus à sa fiche ; il signale les dioramas restés en `dev`.

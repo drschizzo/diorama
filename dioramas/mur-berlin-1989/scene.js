@@ -50,7 +50,7 @@ import {
   group, onUpdate, dropIn, blockers, popupBook, groundPiece, groundAt, foldHouse, grassTuft, scatter, popTree, hillLayers,
   ribbon, skyTheatre, paperSmoke, bake, patches, footprints, rod, tornPiece, litter, ripples, paperFlag, origamiBird, puppet, actor, posePuppet,
   glowMat, rule, run,
-} from '../../moteur/engine.js';
+} from 'diorama';   // le moteur, dans la version fixée par la fiche (champ « moteur »)
 import meta from './diorama.json' with { type: 'json' };   // la fiche du diorama : titre et couleurs du livre (lue aussi par l'étagère)
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 

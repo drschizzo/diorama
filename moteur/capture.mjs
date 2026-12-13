@@ -1,6 +1,9 @@
 // Serveur + rendu hors ligne (Chrome headless, GPU Metal sur macOS), commun à tous les dioramas.
 // À lancer depuis le dossier d'un diorama (dioramas/<nom>/), ou via le raccourci ./diorama à la racine du projet :
-//   ./diorama serve                                          → galerie de tous les dioramas sur http://localhost:8787
+//   ./diorama serve                                          → la bibliothèque (tous les dioramas) sur http://localhost:8787
+//   ./diorama vignettes [nom] · ./diorama catalogue           → aperçus pour la bibliothèque · validation des fiches
+//   ./diorama moteur <nom> [x.y.z|dev] · ./diorama figer      → version du moteur d'un diorama · figer moteur/engine.js
+//   ./diorama lecteur [nom]                                  → régénère index.html depuis la fiche (sans nom : tous)
 //   ./diorama serve <nom>                                    → lecteur interactif d'un diorama
 //   ./diorama stills <nom> --times 0,6,12 --out frames       → PNG à des instants précis (--cam x,y,z,tx,ty,tz pour forcer la caméra)
 //   ./diorama sheet  <nom> --n 12 --out frames/sheet.png     → planche contact de n images réparties sur la boucle
@@ -16,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { buildCatalogue } from './catalogue.mjs';
+import { registre, versionDev, figer, ecrireLecteur, changerMoteur, verifierMoteur } from './versions.mjs';
 
 const mode = process.argv[2] || 'serve';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -27,8 +31,28 @@ if (mode === 'catalogue') {
   const cat = buildCatalogue(root), out = path.join(root, 'catalogue.json');
   fs.writeFileSync(out, JSON.stringify(cat, null, 1) + '\n');
   for (const e of cat.erreurs) console.log('  ✘', e);
+  for (const e of cat.avertissements || []) console.log('  !', e);
   console.log(`${cat.erreurs.length ? '✘' : '✔'} ${cat.livres.length} livre(s) → ${path.relative(process.cwd(), out) || out}`);
   process.exit(cat.erreurs.length ? 1 : 0);
+}
+if (mode === 'figer') {
+  try { const v = figer(root, arg('note', '')); console.log(`✔ moteur ${v} figé → moteur/versions/${v}/engine.js ; passe un diorama dessus : ./diorama moteur <nom> ${v}`); process.exit(0); }
+  catch (e) { console.log('✘', e.message); process.exit(1); }
+}
+if (mode === 'preparer') {          // appelé par ./diorama nouveau : identifiant, auteur, moteur courant, lecteur
+  const f = path.join(sceneDir, 'diorama.json'), m = JSON.parse(fs.readFileSync(f, 'utf8'));
+  m.id = path.basename(sceneDir); m.auteur = m.auteur || arg('auteur', 'auteur'); m.moteur = registre(root).courante;
+  fs.writeFileSync(f, JSON.stringify(m, null, 2) + '\n'); ecrireLecteur(sceneDir);
+  console.log(`→ dioramas/${m.id} (moteur ${m.moteur}) : scene.js et diorama.json à réécrire`); process.exit(0);
+}
+if (mode === 'lecteur') { const m = ecrireLecteur(sceneDir); console.log(`✔ ${m.id} : index.html (moteur ${m.moteur})`); process.exit(0); }
+if (mode === 'moteur') {
+  const v = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : null, R = registre(root);
+  const cur = JSON.parse(fs.readFileSync(path.join(sceneDir, 'diorama.json'), 'utf8')).moteur;
+  if (!v) { console.log(`moteur de ce diorama : ${cur}\nversions figées : ${Object.keys(R.versions).join(', ')} (courante ${R.courante}) ; dev = moteur/engine.js (VERSION ${versionDev(root)})`); process.exit(0); }
+  try { changerMoteur(root, sceneDir, v); } catch (e) { console.log('✘', e.message); process.exit(1); }
+  const { erreurs, avertissements } = verifierMoteur(root, v); [...erreurs, ...avertissements].forEach(e => console.log('  !', e));
+  console.log(`✔ ${path.basename(sceneDir)} : moteur ${cur} → ${v} ; revérifie-le (./diorama sheet, audit, loopcheck)`); process.exit(0);
 }
 if (mode !== 'serve' && !hasScene) { console.error(`Aucun scene.js dans ${sceneDir} : lance la commande depuis dioramas/<nom>/ (ou ./diorama ${mode} <nom>).`); process.exit(1); }
 const types = { '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.mp4': 'video/mp4', '.css': 'text/css', '.md': 'text/plain; charset=utf-8' };
