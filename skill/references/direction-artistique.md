@@ -41,6 +41,31 @@ Référence : un court métrage en stop-motion de papier découpé, filmé en ma
 - Densité de détails décroissante du centre vers les bords. Laisse des zones calmes.
 - La page imprimée du livre reste visible en bordure, et le ciel est imprimé sur la page debout : c'est la signature « tout sort de ce livre ». Hors du livre, la table et le noir.
 
+## Cohérence spatiale : chaque objet tient, sert et se relie
+
+Un spectateur qui inspecte la maquette en caméra libre doit pouvoir répondre, pour **chaque** objet : sur quoi repose-t-il ?
+à quoi sert-il ? d'où vient-il, où mène-t-il ? Un accessoire juste « historiquement » mais illisible à l'écran est une faute :
+il paraît tombé de nulle part.
+
+- **Appui** : tout objet touche un support visible (sol via `groundAt`, toit, mur, table, autre objet) sur toute sa base.
+  Rien ne flotte, rien ne s'enfonce, rien n'est en porte-à-faux sans attache montrée (console, câble, hauban, tourillon).
+  Seuls volent ce qui vole vraiment (oiseau, ballon, fumée, pièce accrochée à la page du ciel).
+- **Liaison** : un objet qui relie deux points (échelle, escalier, passerelle, pont, rampe, câble, corde, chemin, rail,
+  tuyau) a **ses deux extrémités** ancrées sur quelque chose qui a un sens : une échelle va d'un sol à un palier, une
+  trappe, un toit-terrasse ou une fenêtre ; un chemin va d'un endroit à un autre ; un câble est tendu entre deux points
+  d'attache. Une échelle dont le haut donne dans le vide, ou qui repose sur un toit qu'on ne lit pas comme un toit, est
+  à refaire.
+- **Lisibilité du support** : si l'appui n'est pas évident (trappe dans un toit, palier, saillie), rends-le évident —
+  ouverture plus grande et plus sombre, rebord, garde-corps, contraste de couleur, personnage qui l'utilise. Sinon,
+  supprime l'objet ou déplace-le.
+- **Raison d'être** : un accessoire illustre un usage (outil près de l'ouvrage, barque au bord de l'eau, caisses près
+  d'une porte ou d'un quai). Pas d'objet posé « pour meubler » au milieu de rien ; regroupe les accessoires autour de ce
+  qu'ils servent.
+- **Orientation et échelle** : portes, escaliers et échelles à l'échelle des pantins voisins (une marche ≈ 0,012, une
+  porte ≈ 0,15 de haut) ; une entrée donne sur un passage dégagé, pas contre un mur ni au-dessus du vide.
+- **Ordre de construction** : un objet n'apparaît pas avant son support (`life` de l'échelle après celle du toit et du
+  mur qui la portent), et disparaît avec lui.
+
 ## Échelle (identique à paper-world)
 
 - Page de sol 12,4 × 9 (reliure en z = −4,6) ; le décor tient dans un ovale d'environ 9 × 6,3. Pantin ≈ 0,15 (1 unité ≈ 12 m). Maison 0,3 × 0,3 × 0,22. Arbre 0,3 à 0,6.

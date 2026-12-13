@@ -161,6 +161,7 @@ Regarde **toutes** les images avec l'outil de lecture, et compare-les mentalemen
 - Comprend-on ce qui se passe ?
 - Le sujet est-il net et bien cadré ?
 - Y a-t-il un objet visible alors qu'il n'est pas encore construit, une pièce qui traverse une autre ou la caméra, un pantin qui flotte ?
+- Chaque objet tient-il, sert-il, se relie-t-il (voir « Cohérence spatiale » dans `references/direction-artistique.md`) ? Une échelle, un escalier, un pont, un câble ou un chemin doit partir d'un endroit et arriver à un autre qu'on reconnaît ; rien ne repose sur du vide.
 - La palette est-elle trop uniforme ? (Tout beige, c'est raté : il faut des papiers de couleurs franches qui contrastent avec la page crème du livre.)
 - Le ciel est-il lisible, sans ombres sales sur la toile ?
 - Y a-t-il une zone vide ou un plan ennuyeux ?
@@ -169,6 +170,14 @@ Regarde **toutes** les images avec l'outil de lecture, et compare-les mentalemen
 Pour un livre en plusieurs pages, regarde aussi chaque transition : le verso et la page de chapitre doivent être lisibles, et aucune pièce d'une page ne doit apparaître sur une autre. `audit` et `zcheck` vérifient chaque page à son propre instant.
 
 Identifie **les deux ou trois moments les plus faibles**, corrige-les, re-rends. Fais au moins trois passes. `loopcheck` doit afficher « ✔ boucle propre », `audit` « ✔ aucune apparition prématurée », `zcheck` « ✔ aucun z-fighting » et `camcheck` « ✔ caméra posée ».
+
+**Inventaire de cohérence (au moins une fois, sur la version presque finie)** : dresse la liste de tous les accessoires et
+liaisons de la scène (échelles, escaliers, passerelles, câbles, cordes, chemins, caisses, outils, barques, panneaux…),
+puis fais pour chacun un gros plan `--cam` à hauteur de pantin, à l'instant où il est entièrement construit. Écris pour
+chacun, en une ligne : appui (sur quoi il repose), rôle, et, pour une liaison, ses deux extrémités. Tout ce qui n'a pas de
+réponse nette à l'image — même si c'est exact dans la documentation — se corrige (support rendu lisible, objet déplacé,
+prolongé jusqu'à son ancrage) ou se supprime. Exemple de faute : sur une tour, une échelle sortant d'une trappe trop
+petite sur un toit qu'on ne distingue pas des murs : à l'écran, elle part de rien et ne mène nulle part.
 
 Pour cadrer précisément un plan : `./diorama stills <nom> --times 6 --cam x,y,z,tx,ty,tz`. Fais au moins trois gros plans au ras du papier (héros, pantins, sol) en 1920×1080. Si une surface paraît lisse ou vide, ou si un objet ressemble à une primitive 3D, enrichis-le avant de continuer.
 

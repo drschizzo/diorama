@@ -159,7 +159,9 @@ function fallbackCover(b) {
 
 // ---------------------------------------------------------------- un livre
 const BOOK = { H: 1.26, D: .91, bd: .032 };
-async function makeBook(b) {
+// les trois images de couverture d'un livre, chargées en parallèle de tous les autres
+const coverMaps = b => Promise.all([b.images?.couverture ? loadTex(b.images.couverture) : null, b.images?.or ? loadTex(b.images.or, false) : null, b.images?.relief ? loadTex(b.images.relief, false) : null]);
+function makeBook(b, [cMap, cOr, cRel] = []) {
   const t = .27 + .06 * Math.max(0, (b.pages || 1) - 1), { H, D, bd } = BOOK, r = t / 2, bulge = .38;
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body); g.userData = { b, t, body };
   const cloth = clothMat(b.livre.toile, hash(b.id));
@@ -172,7 +174,6 @@ async function makeBook(b) {
   const hinge = new THREE.Group(); hinge.position.set(t / 2 - bd / 2, 0, D / 2); body.add(hinge); g.userData.hinge = hinge;
   add(new THREE.Mesh(new THREE.BoxGeometry(bd, H, D), cloth), hinge).position.set(0, 0, -D / 2);
   // couverture imprimée par le moteur, sur la face extérieure du plat avant
-  const [cMap, cOr, cRel] = await Promise.all([b.images?.couverture ? loadTex(b.images.couverture) : null, b.images?.or ? loadTex(b.images.or, false) : null, b.images?.relief ? loadTex(b.images.relief, false) : null]);
   const coverMat = new THREE.MeshPhysicalMaterial({ map: cMap || fallbackCover(b), roughnessMap: cOr, metalnessMap: cOr, roughness: cOr ? 1 : .85, metalness: cOr ? 1 : 0,
     bumpMap: cRel, bumpScale: 1.5, sheen: .5, sheenRoughness: .6, sheenColor: new THREE.Color(b.livre.toile).lerp(new THREE.Color(0xffffff), .45) });
   const pg = new THREE.PlaneGeometry(D, H), uv = pg.attributes.uv, pos = pg.attributes.position;
@@ -244,6 +245,108 @@ function bookend(side) {
   g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   return g;
 }
+const shadowAll = g => { g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); return g; };
+const tris = (pts, mat) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); geo.computeVertexNormals(); return new THREE.Mesh(geo, mat); };
+// encrier de verre sombre et plume d'oie (rayon des événements : les chroniques)
+function inkwell() {
+  const g = new THREE.Group();
+  g.add(lathe([[0, 0], [.075, 0], [.082, .01], [.082, .055], [.06, .075], [.032, .085], [.032, .108], [0, .108]], new THREE.MeshPhysicalMaterial({ color: '#16202b', roughness: .08, clearcoat: 1, metalness: .1 })));
+  const col = new THREE.Mesh(new THREE.TorusGeometry(.034, .006, 10, 32), brass); col.rotation.x = Math.PI / 2; col.position.y = .1; g.add(col);
+  const s = new THREE.Shape(), F = [[0, .08], [-.012, .12], [-.026, .2], [-.031, .29], [-.024, .37], [-.01, .42], [0, .445], [.016, .4], [.025, .32], [.024, .23], [.017, .15], [.007, .1]];
+  F.forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y));
+  const quill = new THREE.Group(), vane = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: .002, bevelEnabled: false }), new THREE.MeshPhysicalMaterial({ color: '#efe7d6', roughness: .7, sheen: .6, side: THREE.DoubleSide }));
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.0018, .0035, .445, 8), new THREE.MeshStandardMaterial({ color: '#d9ccb0', roughness: .5 })); shaft.position.set(0, .2225, .001);
+  quill.add(vane, shaft); quill.position.set(.004, .06, 0); quill.rotation.set(.05, .5, -.42); g.add(quill);
+  return shadowAll(g);
+}
+// cartes roulées, nouées d'un ruban (rayon des lieux)
+function scrolls() {
+  const g = new THREE.Group(), tons = ['#e6d6b0', '#dccaa0', '#eadfc4'];
+  [[0, .036, -.045, .62], [.03, .036, .03, .7], [-.02, .1, -.005, .66]].forEach(([x, y, z, L], i) => {
+    const roll = new THREE.Group();
+    roll.add(new THREE.Mesh(new THREE.CylinderGeometry(.036, .036, L, 28), new THREE.MeshPhysicalMaterial({ color: tons[i], roughness: .92, sheen: .3 })));
+    for (const sy of [-1, 1]) { const end = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .03, 12), woodMat(60 + i, 'x', [1, 1], { base: '#3b2213' })); end.position.y = sy * (L / 2 + .012); roll.add(end); }
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(.037, .004, 6, 28), new THREE.MeshStandardMaterial({ color: '#7d2a22', roughness: .6 })); rib.rotation.x = Math.PI / 2; rib.position.y = L * (.1 - .08 * i); roll.add(rib);
+    roll.rotation.z = Math.PI / 2; roll.rotation.x = (i - 1) * .06; roll.position.set(x, y, z); g.add(roll);
+  });
+  return shadowAll(g);
+}
+// loupe de laiton posée à plat
+function magnifier() {
+  const g = new THREE.Group(), lens = new THREE.Group();
+  lens.add(new THREE.Mesh(new THREE.TorusGeometry(.09, .009, 12, 48), brass));
+  lens.add(new THREE.Mesh(new THREE.CircleGeometry(.088, 40), new THREE.MeshPhysicalMaterial({ color: '#e8f2f0', roughness: .02, transparent: true, opacity: .18, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false })));
+  const fer = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .04, 16), brass); fer.rotation.z = Math.PI / 2; fer.position.x = .115; lens.add(fer);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(.013, .016, .17, 16), woodMat(61, 'x', [1, 1], { base: '#2a160b' })); handle.rotation.z = Math.PI / 2; handle.position.x = .22; lens.add(handle);
+  lens.rotation.x = -Math.PI / 2; lens.position.y = .016; g.add(lens);
+  return shadowAll(g);
+}
+// boule de cristal sur son pied, une volute de lumière dedans (rayon des fictions)
+function crystalBall() {
+  const g = new THREE.Group();
+  g.add(lathe([[0, 0], [.1, 0], [.1, .016], [.06, .03], [.045, .06], [.07, .085], [0, .085]], brassDark));
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(.105, 40, 28), new THREE.MeshPhysicalMaterial({ color: '#d6e2ff', roughness: .03, clearcoat: 1, transparent: true, opacity: .26, depthWrite: false }));
+  ball.position.y = .18; g.add(ball);
+  const wisp = new THREE.Mesh(new THREE.TorusKnotGeometry(.035, .006, 80, 8, 2, 3), new THREE.MeshBasicMaterial({ color: '#b5c8ff', transparent: true, opacity: .75 }));
+  wisp.position.y = .18; g.add(wisp); g.userData.spin = wisp;
+  const l = new THREE.PointLight('#9fb6ff', .25, 1.2, 2); l.position.y = .18; g.add(l);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o !== ball && o !== wisp; o.receiveShadow = true; } });
+  return g;
+}
+// grue en papier plié
+function crane(color = '#b8402f') {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: .85, side: THREE.DoubleSide, flatShading: true });
+  const F = [.07, .045, 0], Bk = [-.07, .045, 0], Bo = [0, 0, 0], L = [0, .07, .03], Rr = [0, .07, -.03];
+  const c = tris([F, L, Bo, Bk, Bo, L, F, Bo, Rr, Bk, Rr, Bo, F, Rr, L, Bk, L, Rr,
+    [.05, .045, .006], [.07, .045, -.006], [.17, .2, 0], [.17, .2, 0], [.158, .19, .005], [.205, .178, 0],
+    [-.05, .045, .006], [-.07, .045, -.006], [-.18, .17, 0],
+    [.045, .068, .02], [-.045, .068, .02], [-.01, .17, .17], [.045, .068, -.02], [-.045, .068, -.02], [-.01, .15, -.17]], m);
+  c.scale.setScalar(1.5); c.castShadow = c.receiveShadow = true;
+  const g = new THREE.Group(); g.add(c); return g;
+}
+// pot de pinceaux (rayon des épreuves : l'atelier de l'imprimeur)
+function brushJar() {
+  const g = new THREE.Group(), rnd = mulberry32(31);
+  g.add(lathe([[0, 0], [.07, 0], [.078, .012], [.078, .16], [.072, .172], [.066, .172], [.066, .02], [0, .02]], new THREE.MeshPhysicalMaterial({ color: '#3f5868', roughness: .25, clearcoat: .8 })));
+  ['#8c2a1f', '#1d1a17', '#b88a52', '#2f4a3a', '#1d1a17'].forEach((cc, i) => {
+    const b = new THREE.Group(), L = .26 + rnd() * .08;
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(.0045, .006, L, 10), new THREE.MeshStandardMaterial({ color: cc, roughness: .45 })); h.position.y = L / 2; b.add(h);
+    const f = new THREE.Mesh(new THREE.CylinderGeometry(.0068, .0062, .035, 12), brass); f.position.y = L + .0175; b.add(f);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(.0068, .04, 12), new THREE.MeshStandardMaterial({ color: rnd() < .5 ? '#2a1d14' : '#d8c7a4', roughness: .9 })); tip.position.y = L + .055; b.add(tip);
+    const a = i / 5 * Math.PI * 2; b.position.set(Math.cos(a) * .03, .02, Math.sin(a) * .03); b.rotation.set(Math.sin(a) * .2, 0, -Math.cos(a) * .2); g.add(b);
+  });
+  return shadowAll(g);
+}
+// bobines de fil : une debout, une couchée
+function spool() {
+  const g = new THREE.Group(), wood = woodMat(62, 'x', [1, 1], { base: '#6b4126' });
+  const one = (color, h = .12) => { const s = new THREE.Group();
+    for (const y of [0, h - .012]) { const d = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, .012, 28), wood); d.position.y = y + .006; s.add(d); }
+    const P = canvas(64, 128), { c } = P; c.fillStyle = color; c.fillRect(0, 0, 64, 128);
+    for (let y = 0; y < 128; y += 2) { c.fillStyle = `rgba(0,0,0,${y % 4 ? .18 : .05})`; c.fillRect(0, y, 64, 1); }
+    const th = new THREE.Mesh(new THREE.CylinderGeometry(.044, .044, h - .024, 28), new THREE.MeshPhysicalMaterial({ map: tex(P.cv, { repeat: [4, 1] }), roughness: .7, sheen: .8, sheenColor: new THREE.Color(color) }));
+    th.position.y = h / 2; s.add(th); return s; };
+  const a = one('#8a2b2b'); g.add(a);
+  const b = one('#2c4f6b', .1); b.rotation.set(Math.PI / 2, 0, .4); b.position.set(-.14, .055, .06); g.add(b);
+  return shadowAll(g);
+}
+// feuilles de papier de couleur en pile, et la réglette d'acier posée dessus
+function sheets() {
+  const g = new THREE.Group(), rnd = mulberry32(77), cols = ['#efe6d2', '#c9533f', '#e3b04b', '#3f6e8c', '#5d8a55', '#efe6d2', '#8a4f7d', '#e8dcc0'];
+  cols.forEach((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(.62, .005, .44), new THREE.MeshStandardMaterial({ color: cc, roughness: .95 }));
+    m.position.set((rnd() - .5) * .03, .0025 + i * .0055, (rnd() - .5) * .03); m.rotation.y = (rnd() - .5) * .14; g.add(m); });
+  const ruler = new THREE.Mesh(new THREE.BoxGeometry(.66, .004, .045), new THREE.MeshPhysicalMaterial({ color: '#b9bcbf', metalness: 1, roughness: .35 }));
+  ruler.position.set(.02, cols.length * .0055 + .002, .08); ruler.rotation.y = .18; g.add(ruler);
+  return shadowAll(g);
+}
+// le décor de chaque rayon : [largeur, fabrique, décalage en profondeur, rotation], posé de droite à gauche
+const grand = (mk, k) => () => { const o = mk(); o.scale.setScalar(k); return o; };
+const DECOR = {
+  evenement: [[.95, pile, -.1], [.4, grand(hourglass, 1.25), 0], [.5, grand(inkwell, 1.4), .02, -.6]],
+  lieu: [[.7, globe, 0], [.95, grand(scrolls, 1.3), -.08, .15], [.6, grand(magnifier, 1.5), .06, .5]],
+  fiction: [[.4, grand(candle, 1.15), 0], [.6, grand(crystalBall, 1.5), -.04], [.8, grand(crane, 1.9), .04, .7]],
+  atelier: [[.85, grand(sheets, 1.1), -.06, -.1], [.5, grand(brushJar, 1.5), 0], [.6, grand(spool, 1.6), .06, .3]],
+};
 function plate(text, sub) {      // plaque de laiton gravée sur le chant du rayon
   const P = canvas(1024, 160), { c, w, h } = P;
   const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e6c578'); gr.addColorStop(.5, '#b98f43'); gr.addColorStop(1, '#8c6a30'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
@@ -288,7 +391,10 @@ const lectern = new THREE.SpotLight('#fff0d8', 0, 9, .5, .7, 1.2); scene.add(lec
 // ---------------------------------------------------------------- la bibliothèque
 const IW = 6.2, PITCH = 1.78, BASE = .42, SHD = 1.16, ZB = -.62;   // largeur intérieure, pas des rayons, socle, profondeur, fond
 const books = [], spins = [], flames = [], rayons = [];
-async function build(cat) {
+async function build(cat, progres = () => {}) {
+  // d'abord toutes les couvertures, en parallèle (elles sont déjà en route depuis index.html)
+  let faits = 0; progres(0);
+  const maps = new Map(await Promise.all(cat.livres.map(async b => { const m = await coverMaps(b); progres(++faits); return [b.id, m]; })));
   const groups = FAMILLES.map(f => ({ ...f, livres: cat.livres.filter(b => rayonDe(b) === f.id).sort((a, b) => (a.annee ?? 1e9) - (b.annee ?? 1e9) || a.titre.localeCompare(b.titre)) }))
     .filter(f => f.id !== 'atelier' || f.livres.length);
   const S = groups.length, top = BASE + S * PITCH, wood = woodMat(1, 'x', [2, 1]), woodV = woodMat(2, 'y', [1, 3]), back = damaskMat();
@@ -322,17 +428,17 @@ async function build(cat) {
     let x = -IW / 2 + .5; const zc = ZB + SHD - .2 - BOOK.D / 2 - .12;
     if (G.livres.length) { const be = bookend(-1); be.position.set(x - .06, y0 + .07, zc); scene.add(be); x += .02; }
     for (const b of G.livres) {
-      const bk = await makeBook(b), t = bk.userData.t;
+      const bk = makeBook(b, maps.get(b.id)), t = bk.userData.t;
       bk.position.set(x + t / 2, y0 + .07 + BOOK.H / 2 + .002, zc); scene.add(bk);
       bk.userData.home = bk.position.clone(); bk.userData.rayon = k; books.push(bk); x += t + .012;
     }
     if (G.livres.length) { const be = bookend(1); be.position.set(x + .05, y0 + .07, zc); scene.add(be); x += .3; }
     else { const card = emptyCard(G.vide || t.rayonVide); card.position.set(-IW / 2 + 1.1, y0 + .07 + .2, ZB + .2); card.rotation.set(-.12, .1, 0); scene.add(card); x = -IW / 2 + 1.9; }
     // décor dans la place qui reste, à droite
-    const deco = [['globe', .7, globe], ['pile', .95, pile], ['candle', .4, candle], ['hourglass', .4, hourglass]];
+    const deco = DECOR[G.id] || DECOR.evenement;
     let r = IW / 2 - .3;
-    for (let i = 0; i < 4; i++) { const [name, w, mk] = deco[(k + i) % deco.length]; if (r - w < x + .2) continue;
-      const o = mk(); o.position.set(r - w / 2, y0 + .07, ZB + SHD / 2 - .05 + (name === 'pile' ? -.05 : .05)); o.rotation.y = (k * 1.7 + i) % 1 - .5; scene.add(o);
+    for (const [i, [w, mk, dz = 0, ry = 0]] of deco.entries()) { if (r - w < x + .2) continue;
+      const o = mk(); o.position.set(r - w / 2, y0 + .07, ZB + SHD / 2 + dz); o.rotation.y += ry + ((k * 1.7 + i) % 1 - .5) * .3; scene.add(o);
       if (o.userData.spin) spins.push(o.userData.spin); if (o.userData.flame) flames.push(o.userData); r -= w + .2; }
     rayons.push({ ...G, y: y0 + PITCH * .5 + .05 });
   }
@@ -341,6 +447,7 @@ async function build(cat) {
 
 // ---------------------------------------------------------------- caméra, survol, choix
 const ui = { bulle: document.getElementById('bulle'), fiche: document.getElementById('fiche'), noir: document.getElementById('noir'), cherche: document.getElementById('cherche'),
+  msg: document.querySelector('#noir .msg'), titre: document.querySelector('#noir .titre'), filet: document.querySelector('#noir .filet'),
   familles: document.getElementById('familles'), langueLivres: document.getElementById('langue-livres'), rayons: document.getElementById('rayons'), compte: document.getElementById('compte') };
 const view = { y: 0, ty: 0, mx: 0, my: 0, smx: 0, smy: 0, min: 0, max: 0 };
 let hovered = null, chosen = null, opening = null, filtre = { famille: 'tous', q: '', langue: 'toutes' };
@@ -396,6 +503,7 @@ function choose(bk) {
 }
 function openBook(bk) {
   if (opening) return; opening = { bk, t0: performance.now() };
+  ui.msg.textContent = t.ouvreLivre(tr(bk.userData.b, 'titre')); ui.titre.textContent = ''; ui.filet.classList.add('indetermine');
   setTimeout(() => ui.noir.classList.remove('leve'), 900);
   setTimeout(() => { location.href = bk.userData.b.url; }, 1900);
 }
@@ -443,7 +551,7 @@ addEventListener('keydown', e => {
 });
 document.addEventListener('pointerleave', () => { hovered = null; ui.bulle.classList.remove('visible'); });
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fitCamera(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
-addEventListener('pageshow', e => { if (e.persisted) { opening = null; choose(null); ui.noir.classList.add('leve'); } });   // retour arrière depuis un diorama
+addEventListener('pageshow', e => { if (e.persisted) { opening = null; choose(null); ui.noir.classList.add('leve'); ui.msg.textContent = t.chargement; ui.filet.classList.remove('indetermine'); } });   // retour arrière depuis un diorama
 
 // ---------------------------------------------------------------- animation
 const tmpQ = new THREE.Quaternion(), qId = new THREE.Quaternion(), qTilt = new THREE.Quaternion();
@@ -486,16 +594,31 @@ function frame(now) {
 }
 
 // ---------------------------------------------------------------- démarrage
+// Tout se prépare sous l'écran de chargement (animé en CSS, donc fluide même quand le fil principal travaille) :
+// catalogue et couvertures en parallèle, construction, compilation des shaders, une première image ; puis on lève le noir.
 traduirePage();
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 (async () => {
   let cat;
-  try { cat = await (await fetch('catalogue.json', { cache: 'no-store' })).json(); }
-  catch { ui.noir.querySelector('span').textContent = t.introuvable; return; }
+  try { cat = await (window.__catalogue || fetch('catalogue.json', { cache: 'no-cache' }).then(r => r.json())); }
+  catch { ui.msg.textContent = t.introuvable; ui.filet.style.visibility = 'hidden'; return; }
+  performance.mark('etagere:catalogue');
   if (cat.erreurs?.length) console.warn('Fiches invalides (ignorées) :\n' + cat.erreurs.join('\n'));
-  const { S } = await build(cat);
+  const n = cat.livres.length;
+  const { S } = await build(cat, k => { ui.msg.textContent = t.chargeLivres(n, k); ui.filet.style.setProperty('--p', .1 + .6 * (n ? k / n : 1)); });
+  performance.mark('etagere:construite');
+  ui.msg.textContent = t.preparation; ui.filet.style.setProperty('--p', .8);
   view.max = rayons[0].y; view.min = rayons[S - 1].y; view.y = view.ty = view.max;
-  buildUI(cat); fitCamera();
-  ui.noir.classList.add('leve');
-  requestAnimationFrame(frame);
+  buildUI(cat); fitCamera(); updateCamera();
+  await nextFrame();
+  // shaders compilés en tâche de fond (KHR_parallel_shader_compile), puis une image complète (passes d'effets comprises)
+  try { await renderer.compileAsync(scene, camera); } catch { renderer.compile(scene, camera); }
+  performance.mark('etagere:compilee');
+  composer.render();
+  ui.filet.style.setProperty('--p', 1);
+  await nextFrame();
+  last = performance.now(); requestAnimationFrame(frame);
+  await nextFrame();
+  ui.noir.classList.add('leve'); performance.mark('etagere:prete');
   window.__etagere = { books, rayons, view, choose: id => choose(books.find(b => b.userData.b.id === id) || null) };
 })();
