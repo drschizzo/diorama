@@ -1,5 +1,5 @@
 {
-  "courante": "1.2.0",
+  "courante": "1.2.1",
   "versions": {
     "1.0.0": {
       "sha256": "fd366951766fca7cf90311d7e7b1cac082556cc4b79387a0e0216aeeded9a27d",
@@ -24,6 +24,12 @@
       "three": "0.187.0",
       "date": "2026-12-13",
       "note": "page d'introduction (popupBook({ intro })) à la place du faux-titre ; fin du livre plus longue (read, plate) ; bookShots() cadre l'ouverture, la page de fin et sa gravure ; durée du lecteur arrondie"
+    },
+    "1.2.1": {
+      "sha256": "0d835c59c09661836716223ad109894dd49fcf5061a0308d69b14c2e3207105d",
+      "three": "0.187.0",
+      "date": "2026-12-13",
+      "note": "gravure de la page de fin cadrée jusqu'au mot FIN ; fin calculée comme documenté (close = fin du pressage + 10,4)"
     }
   }
 }

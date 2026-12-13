@@ -18,7 +18,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Version du moteur. Une version figée (moteur/versions/<x.y.z>/) ne change plus jamais ; pour engine.js, c'est la
 // prochaine version à figer : augmente-la (ajout de brique → mineure, changement de rendu → majeure) avant ./diorama figer.
-export const VERSION = '1.2.0';
+export const VERSION = '1.2.1';
 
 export { THREE };
 export const params = new URLSearchParams(location.search);
@@ -87,7 +87,7 @@ export const TL = {
                            // 1,6 par défaut : un premier jet écrit « à 36 s » paraît toujours trop pressé. Ne descends pas sous 1,4.
 };
 // fin du livre, d'après la fin du dernier pressage pe : 7,4 s de lecture, 3 s de gravure, puis la couverture revient
-const LECTURE = 7.4, GRAVURE = 3;
+const LECTURE = 7, GRAVURE = 3;   // read [pe − .4, pe + 7], plate [pe + 7, pe + 10], close [pe + 10.4, pe + 13]
 export function timeline(o) {
   Object.assign(TL, o);
   if (o.pages) {                  // livre en plusieurs doubles pages : TL.pages = [{ open, build, press, turn }], dates en temps de scène
@@ -1897,7 +1897,7 @@ export function bookShots() {
   const yT = L * .535, dText = fit(W * .36, L * .45), qT = [0, yT, Zg];
   const text0 = r3([[.15 * sc, yT + dText * .1, Zg + dText * 1.04], qT]), text1 = r3([[.1 * sc, yT + dText * .09, Zg + dText * .97], [0, yT - .05 * sc, Zg]]);
   // sa gravure, à plat en dessous : vue plongeante, la gravure et sa légende remplissent l'image
-  const ePl = 58, qPl = [0, 0, Zg + L * .47], dPl = fit(W * .42, L * .44 * Math.sin(ePl * Math.PI / 180) + .4);
+  const ePl = 58, qPl = [0, 0, Zg + L * .51], dPl = fit(W * .42, L * .47 * Math.sin(ePl * Math.PI / 180) + .5);   // de la gravure au mot FIN
   const plate0 = r3(pose(qPl, ePl, dPl * 1.04, -1.5)), plate1 = r3(pose(qPl, ePl, dPl * .96, -1));
   const ending = [
     { t: [TL.read[0], TL.read[1]], from: text0, to: text1, ease: x => x },                    // on lit la page de fin
