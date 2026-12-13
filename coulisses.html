@@ -2,103 +2,100 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0806">
 <title>L'envers du décor — dioramas en papier</title>
 <link rel="icon" href="data:,">
+<link rel="preload" href="./etagere/polices/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./etagere/theme.css">
 <style>
-:root {
-  --or: #d8b25c; --or-clair: #f0d79a; --encre: #efe4cc; --encre-2: #b9ab8e; --fond: #0b0806;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--fond); color: var(--encre); font-family: var(--serif); overflow: hidden; }
-canvas#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
-canvas#scene.main { cursor: pointer; }
+/* L'envers du décor : ce qui lui est propre (le sommaire des plateaux, la barre du bas sur téléphone, la fiche d'une
+   pièce). Le reste vient de etagere/theme.css. */
 canvas#scene.tourne { cursor: grab; }
+.haut { display: flex; align-items: center; gap: var(--e3); }
 
-header { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;
-  padding: 28px 40px 60px; pointer-events: none; background: linear-gradient(rgba(8,6,4,.86), rgba(8,6,4,.5) 55%, transparent); z-index: 3; transition: opacity .5s; }
-header > * { pointer-events: auto; }
-.marque small { display: block; font-size: 11px; letter-spacing: .38em; text-transform: uppercase; color: var(--or); opacity: .85; }
-.marque h1 { margin: 6px 0 4px; font-weight: 400; font-style: italic; font-size: 38px; letter-spacing: .01em; color: var(--encre); text-shadow: 0 2px 14px #000; }
-.marque p { margin: 0; font-size: 14px; color: var(--encre-2); font-style: italic; }
-.marque a, .retour { display: inline-block; margin-top: 10px; font-size: 14px; font-style: italic; color: var(--or); text-decoration: none; letter-spacing: .02em;
-  border-bottom: 1px solid rgba(216,178,92,.35); transition: color .25s, border-color .25s; }
-.marque a:hover { color: var(--or-clair); border-color: var(--or); }
-.langues { display: flex; gap: 2px; font-size: 12px; letter-spacing: .14em; }
-.langues button { background: none; border: 0; color: var(--encre-2); font: 12px var(--serif); letter-spacing: .14em; cursor: pointer; padding: 2px 6px; opacity: .7; }
-.langues button + button { border-left: 1px solid rgba(216,178,92,.3); }
-.langues button.actif { color: var(--or-clair); opacity: 1; }
-
-/* ---- les plateaux (un par livre) */
-nav#plateaux { position: fixed; left: 40px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; z-index: 3; transition: opacity .5s;
-  max-height: 52vh; overflow-y: auto; padding: 14px 10px 14px 16px; margin-left: -16px; border-radius: 3px;
-  background: linear-gradient(90deg, rgba(10,7,5,.88), rgba(10,7,5,.72)); box-shadow: 0 10px 40px rgba(0,0,0,.45); scrollbar-width: thin; scrollbar-color: #4a3a22 transparent; }
-nav#plateaux button { background: none; border: 0; text-align: left; color: var(--encre-2); font: 13.5px var(--serif); padding: 5px 0 5px 18px; cursor: pointer;
-  position: relative; letter-spacing: .02em; transition: color .3s; width: 240px; display: block; }
-nav#plateaux button span { display: block; font-size: 11px; font-style: italic; opacity: .6; }
-nav#plateaux button:focus { outline: none; }
-nav#plateaux button:focus-visible { outline: 1px solid rgba(216,178,92,.5); outline-offset: 2px; }
-nav#plateaux .tete { font-size: 15px; color: var(--encre); padding-left: 0; }
-nav#plateaux .tete::after { content: '›'; position: absolute; right: 10px; top: 5px; color: var(--or); transition: transform .3s; }
-nav#plateaux .fam.ouverte .tete::after, nav#plateaux.filtre .tete::after { transform: rotate(90deg); }
-nav#plateaux .liste { display: none; border-left: 1px solid rgba(216,178,92,.2); margin: 2px 0 8px 2px; }
-nav#plateaux .fam.ouverte .liste, nav#plateaux.filtre .liste { display: block; }
-nav#plateaux .liste button::before { content: ''; position: absolute; left: 0; top: 50%; width: 6px; height: 1px; background: currentColor; transition: width .3s; }
-nav#plateaux .liste button.actif { color: var(--or-clair); }
-nav#plateaux .liste button.actif::before { width: 12px; background: var(--or); }
-nav#plateaux #cherche { width: 240px; margin: 0 0 12px; background: transparent; border: 0; border-bottom: 1px solid rgba(216,178,92,.4); color: var(--encre);
-  font: italic 14px var(--serif); padding: 5px 2px; outline: none; }
-nav#plateaux #cherche::placeholder { color: rgba(239,228,204,.4); }
+/* ---- le sommaire : familles repliables, livres, recherche ; à gauche sur grand écran */
+nav#plateaux { position: fixed; left: max(var(--e5), var(--gch)); top: 50%; transform: translateY(-46%); z-index: 3; width: 272px; max-height: 56vh;
+  display: flex; flex-direction: column; background: rgba(18,12,8,.82); border: 1px solid rgba(216,178,92,.16); border-radius: var(--r-carte);
+  box-shadow: 0 20px 50px -20px rgba(0,0,0,.8); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: opacity .45s, transform .5s var(--doux); }
+nav#plateaux .entete { display: none; }
+nav#plateaux .recherche { position: relative; flex: none; padding: var(--e3) var(--e3) var(--e2); }
+nav#plateaux .recherche svg { position: absolute; left: 26px; top: 25px; width: 14px; height: 14px; stroke: var(--or); fill: none; stroke-width: 1.5; pointer-events: none; }
+nav#plateaux #cherche { width: 100%; height: 38px; background: rgba(0,0,0,.25); border: 1px solid rgba(216,178,92,.22); border-radius: 999px; color: var(--encre);
+  font: italic 350 14px var(--serif); padding: 0 var(--e3) 0 34px; outline: none; -webkit-appearance: none; appearance: none; transition: border-color .3s; }
+nav#plateaux #cherche::placeholder { color: rgba(239,228,204,.42); }
 nav#plateaux #cherche:focus { border-color: var(--or); }
-body.inspecte header, body.inspecte nav#plateaux, body.inspecte footer { opacity: 0; pointer-events: none; }
+nav#plateaux .liste-livres { overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--e2) var(--e3); scrollbar-width: thin; scrollbar-color: #4a3a22 transparent; }
+nav#plateaux button { display: block; width: 100%; background: none; border: 0; text-align: left; color: var(--encre-2); font: 14.5px var(--serif); cursor: pointer;
+  padding: 7px var(--e3) 7px 22px; border-radius: 10px; position: relative; transition: color .25s, background .25s; }
+nav#plateaux button span { display: block; font-size: 12px; font-style: italic; opacity: .6; margin-top: 1px; }
+nav#plateaux button:hover { color: var(--encre); background: rgba(239,228,204,.05); }
+nav#plateaux .tete { color: var(--encre); font-size: 15.5px; padding-left: var(--e3); margin-top: var(--e1); }
+nav#plateaux .tete::after { content: '›'; position: absolute; right: 14px; top: 9px; color: var(--or); transition: transform .3s; }
+nav#plateaux .fam.ouverte .tete::after, nav#plateaux.filtre .tete::after { transform: rotate(90deg); }
+nav#plateaux .liste { display: none; margin: 2px 0 var(--e2); }
+nav#plateaux .fam.ouverte .liste, nav#plateaux.filtre .liste { display: block; }
+nav#plateaux .liste button::before { content: ''; position: absolute; left: var(--e3); top: 50%; width: 5px; height: 1px; background: currentColor; transition: width .3s; }
+nav#plateaux .liste button.actif { color: var(--or-clair); background: rgba(216,178,92,.08); }
+nav#plateaux .liste button.actif::before { width: 8px; background: var(--or); }
+body.inspecte header, body.inspecte nav#plateaux, body.inspecte footer, body.inspecte #barre { opacity: 0; pointer-events: none; }
+body.inspecte header > * { pointer-events: none; }
+footer { transition: opacity .5s; }
 
-#bulle { position: fixed; pointer-events: none; z-index: 4; padding: 10px 14px 11px; max-width: 320px; background: rgba(14,10,7,.88);
-  border: 1px solid rgba(216,178,92,.35); border-radius: 3px; box-shadow: 0 10px 30px rgba(0,0,0,.5); opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
-#bulle.visible { opacity: 1; transform: none; }
-#bulle b { display: block; font-weight: 400; font-size: 17px; color: var(--encre); }
-#bulle small { display: block; margin-top: 6px; font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--or); }
+/* ---- la barre du bas (téléphone, tablette) : plateau voisin, et le titre qui ouvre le sommaire */
+#barre { display: none; }
+#voile { display: none; }
 
-/* ---- la pièce qu'on examine */
-aside#fiche { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 38vw); z-index: 5; padding: 110px 44px 40px 40px; overflow-y: auto;
-  background: linear-gradient(90deg, rgba(10,7,5,0), rgba(10,7,5,.88) 18%, rgba(10,7,5,.95)); opacity: 0; transform: translateX(30px);
-  pointer-events: none; transition: opacity .5s, transform .5s; }
-aside#fiche.visible { opacity: 1; transform: none; pointer-events: auto; }
-#fiche .livre { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--or); }
-#fiche h2 { font-weight: 400; font-size: 34px; line-height: 1.1; margin: 10px 0 14px; color: var(--encre); }
-#fiche .note { font-size: 16.5px; line-height: 1.6; color: #e2d6bd; margin: 0 0 22px; font-style: italic; }
-#fiche dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 18px; margin: 0 0 24px; font-size: 14px;
-  border-top: 1px solid rgba(216,178,92,.2); border-bottom: 1px solid rgba(216,178,92,.2); padding: 14px 0; }
-#fiche dt { color: var(--or); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; padding-top: 3px; }
-#fiche dd { margin: 0; color: var(--encre); }
-#fiche .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-#fiche .actions a, #fiche .actions button { font: 15px var(--serif); letter-spacing: .06em; cursor: pointer; border-radius: 2px; padding: 12px 20px; transition: all .25s; text-decoration: none; }
-#voir { background: linear-gradient(#e2c06c, #b8913f); color: #20160b; border: 1px solid #f0d79a; box-shadow: 0 6px 22px rgba(216,178,92,.25); }
-#voir:hover { filter: brightness(1.08); }
-#reposer { background: transparent; color: var(--encre-2); border: 1px solid rgba(239,228,204,.25); }
-#reposer:hover { color: var(--encre); border-color: rgba(239,228,204,.5); }
-#fiche .touches { margin-top: 14px; font-size: 11.5px; color: rgba(185,171,142,.6); font-style: italic; }
-#fiche .suite { display: flex; justify-content: space-between; margin-top: 30px; }
-#fiche .suite button { background: none; border: 0; color: var(--encre-2); font: italic 14px var(--serif); cursor: pointer; padding: 4px 0; }
-#fiche .suite button:hover { color: var(--or-clair); }
-
-footer { position: fixed; left: 40px; bottom: 22px; font-size: 12px; font-style: italic; color: rgba(185,171,142,.55); z-index: 3; pointer-events: none; transition: opacity .5s; }
-#vide { position: fixed; inset: 0; display: none; place-content: center; text-align: center; color: var(--encre-2); font-style: italic; z-index: 2; }
+#vide { position: fixed; inset: 0; display: none; place-content: center; text-align: center; color: var(--encre-2); font-style: italic; z-index: 2; padding: var(--e5); line-height: 1.6; }
 #vide code { font-style: normal; color: var(--or); }
+
+/* ---- la fiche d'une pièce */
+#fiche .note { font-size: 16px; line-height: 1.6; color: #3a2d20; margin: var(--e3) 0 var(--e5); font-style: italic; }
+#fiche dd i { color: var(--brun-2); }
+#fiche .voisine { flex: none; width: 48px; height: 48px; border-radius: var(--r-ctl); border: 1px solid var(--filet); background: transparent; color: var(--brun-2);
+  cursor: pointer; display: grid; place-items: center; transition: background .2s, color .2s; }
+#fiche .voisine:hover { background: var(--papier-2); color: var(--brun); }
+#fiche .voisine svg, #barre svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+#fiche .touches { margin: 0 0 var(--e2); max-width: none; }
+
 @media (max-width: 900px) {
-  header { padding: 18px 20px 40px; } nav#plateaux { display: none; }
-  aside#fiche { width: 100vw; padding: 52vh 22px 30px; background: linear-gradient(rgba(10,7,5,0), rgba(10,7,5,.95) 52vh); }
-  .marque h1 { font-size: 30px; }
+  nav#plateaux { left: calc(var(--e2) + var(--gch)); right: calc(var(--e2) + var(--drt)); top: auto; bottom: calc(var(--e2) + var(--bas)); width: auto; max-height: min(70dvh, 620px);
+    background: var(--papier); color: var(--brun); border: 0; border-radius: 22px; box-shadow: var(--ombre); -webkit-backdrop-filter: none; backdrop-filter: none;
+    transform: translateY(calc(100% + 40px)); z-index: 6; }
+  body.sommaire nav#plateaux { transform: none; }
+  nav#plateaux .entete { display: flex; align-items: center; justify-content: space-between; padding: var(--e4) var(--e3) 0 var(--e5); font-size: 11px; letter-spacing: .26em; text-transform: uppercase; color: var(--ocre); }
+  nav#plateaux .entete button { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; color: var(--brun-2); border-radius: 50%; }
+  nav#plateaux .entete svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.6; fill: none; }
+  nav#plateaux .recherche { padding: var(--e3) var(--e4) var(--e2); }
+  nav#plateaux .recherche svg { left: 30px; top: 25px; stroke: var(--ocre); }
+  nav#plateaux #cherche { height: 42px; background: var(--papier-2); border-color: transparent; color: var(--brun); font-size: 16px; }
+  nav#plateaux #cherche::placeholder { color: var(--brun-3); }
+  nav#plateaux .liste-livres { padding: 0 var(--e3) calc(var(--e4) + var(--bas)); }
+  nav#plateaux button { color: var(--brun-2); font-size: 16px; padding: 10px var(--e4) 10px 26px; }
+  nav#plateaux button:hover { color: var(--brun); background: var(--papier-2); }
+  nav#plateaux .tete { color: var(--brun); font-size: 17px; padding-left: var(--e4); }
+  nav#plateaux .tete::after { color: var(--ocre); top: 12px; }
+  nav#plateaux .liste button::before { left: var(--e4); }
+  nav#plateaux .liste button.actif { color: var(--brun); background: var(--papier-2); }
+  nav#plateaux .liste button.actif::before { background: var(--ocre); }
+  #voile { display: block; position: fixed; inset: 0; z-index: 5; background: rgba(5,3,2,.45); opacity: 0; pointer-events: none; transition: opacity .35s; }
+  body.sommaire #voile { opacity: 1; pointer-events: auto; }
+  #barre { position: fixed; z-index: 4; left: calc(var(--e3) + var(--gch)); right: calc(var(--e3) + var(--drt)); bottom: calc(var(--e3) + var(--bas)); display: flex; align-items: center; gap: var(--e1);
+    padding: 6px; background: rgba(244,236,219,.95); color: var(--brun); border-radius: 999px; box-shadow: var(--ombre); transition: opacity .45s; }
+  #barre button { border: 0; background: none; color: var(--brun); cursor: pointer; }
+  #barre .fleche { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--brun-2); }
+  #barre .fleche:disabled { opacity: .3; cursor: default; }
+  #barre #choisir { flex: 1; min-width: 0; height: 44px; border-radius: 999px; background: var(--papier-2); padding: 0 var(--e4); text-align: center; font-size: 15px; line-height: 1.15; }
+  #barre #choisir b { display: block; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #barre #choisir small { display: block; font-size: 11.5px; font-style: italic; color: var(--brun-2); }
+  footer { display: none; }
 }
-/* au doigt : pas de survol ; l'établi suit le geste, les boutons sont plus grands */
-canvas#scene { touch-action: none; }
-@media (pointer: coarse) {
-  #bulle { display: none; }
-  #fiche .suite button { padding: 12px 0; font-size: 15px; } #fiche .actions a, #fiche .actions button { padding: 14px 20px; }
-  footer { left: 20px; right: 20px; bottom: calc(14px + env(safe-area-inset-bottom)); text-align: center; }
-}
+@media (pointer: coarse) { nav#plateaux button { padding-top: 11px; padding-bottom: 11px; } }
+/* ici la petite aide reste utile au doigt (tourner, approcher) */
+@media (pointer: coarse), (max-width: 900px) { #fiche .touches { display: block; } }
 </style>
 <link rel="stylesheet" href="./etagere/chargement.css">
+<link rel="modulepreload" href="./etagere/feuillet.js">
 <script type="importmap">
 { "imports": {
   "three": "./node_modules/three/build/three.module.js",
@@ -113,11 +110,17 @@ canvas#scene { touch-action: none; }
     <small data-c="marque">Dioramas en papier</small>
     <h1 data-c="titre">L'envers du décor</h1>
     <p id="compte">&nbsp;</p>
-    <a href="index.html" data-c="retour">← La bibliothèque</a>
+    <div class="liens"><a href="index.html" id="retour" data-c="retour">← La bibliothèque</a></div>
   </div>
-  <div class="langues" data-langues aria-label="Langue / Language"></div>
+  <div class="haut"><div class="langues" data-langues aria-label="Langue / Language"></div></div>
 </header>
 <nav id="plateaux"></nav>
+<div id="voile"></div>
+<div id="barre" hidden>
+  <button class="fleche" id="avant" type="button"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+  <button id="choisir" type="button" aria-controls="plateaux" aria-expanded="false"><b></b><small></small></button>
+  <button class="fleche" id="apres" type="button"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+</div>
 <div id="bulle"></div>
 <aside id="fiche" aria-live="polite"></aside>
 <div id="vide"></div>

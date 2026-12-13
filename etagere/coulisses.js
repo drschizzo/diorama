@@ -14,6 +14,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { L, t as TL, tr, LANGUES, changerLangue } from './langues.js';
+import { poignee, feuilletBas, hauteurFeuillet } from './feuillet.js';
 import { banc, mesure, Lampes, Flux, liberer, LEGER, TACTILE, alleger } from './socle.js';
 
 const C = {
@@ -24,8 +25,8 @@ const C = {
     touchesTactile: 'Un doigt : tourner · deux doigts : approcher',
     chargement: 'On allume l’atelier…', charge: (n, k) => `On déballe les pièces… ${k} / ${n}`, pose: 'On dispose l’établi…',
     pieces: n => `${n} pièce${n > 1 ? 's' : ''}`, livres: n => `${n} livre${n > 1 ? 's' : ''}`, chercher: 'Chercher un livre, une pièce…', livre: 'Livre', taille: 'Taille', posee: 'Posée à', page: 'Double page',
-    voir: 'La voir dans son livre', reposer: 'La reposer', touches: 'Glisser : tourner · molette : approcher · ← → : pièce voisine · Échap : reposer',
-    precedente: '← pièce précédente', suivante: 'pièce suivante →', cm: v => `${v} cm de haut (à l’échelle du livre)`, reduite: n => `réduite au 1/${n}`, reduiteLong: n => `posée ici réduite au 1/${n} : elle ne tiendrait pas sur l’établi`, s: v => `${v} s de la scène`,
+    voir: 'La voir dans son livre', reposer: 'La reposer', touches: 'Glisser pour tourner · molette pour approcher · ← → pièce voisine · Échap pour reposer',
+    precedente: 'Pièce précédente', suivante: 'Pièce suivante', sommaire: 'Les plateaux', fermer: 'Fermer', plateauPrec: 'Plateau précédent', plateauSuiv: 'Plateau suivant', sur: (i, n) => `${i} / ${n}`, cm: v => `${v} cm de haut (à l’échelle du livre)`, reduite: n => `réduite au 1/${n}`, reduiteLong: n => `posée ici réduite au 1/${n} : elle ne tiendrait pas sur l’établi`, s: v => `${v} s de la scène`,
     vide: 'Aucune pièce sur l’établi pour l’instant.<br>Balise des pièces dans un scene.js (<code>obj.userData.coulisses = { nom, note }</code>),<br>puis lance <code>./diorama coulisses &lt;nom&gt;</code>.' },
   en: { titrePage: 'Behind the scenes — paper dioramas', marque: 'Paper dioramas', titre: 'Behind the scenes', retour: '← The library',
     compte: (p, l) => `${p} piece${p > 1 ? 's' : ''} taken out of ${l} book${l > 1 ? 's' : ''}`,
@@ -34,8 +35,8 @@ const C = {
     touchesTactile: 'One finger: turn · two fingers: zoom',
     chargement: 'Switching on the workshop…', charge: (n, k) => `Unpacking the pieces… ${k} / ${n}`, pose: 'Laying out the bench…',
     pieces: n => `${n} piece${n > 1 ? 's' : ''}`, livres: n => `${n} book${n > 1 ? 's' : ''}`, chercher: 'Search a book, a piece…', livre: 'Book', taille: 'Size', posee: 'Posed at', page: 'Spread',
-    voir: 'See it in its book', reposer: 'Put it down', touches: 'Drag: turn · scroll: zoom · ← →: next piece · Esc: put down',
-    precedente: '← previous piece', suivante: 'next piece →', cm: v => `${v} cm tall (at the book’s scale)`, reduite: n => `scaled 1:${n}`, reduiteLong: n => `shown here at 1:${n}: it would not fit on the bench`, s: v => `${v} s into the scene`,
+    voir: 'See it in its book', reposer: 'Put it down', touches: 'Drag to turn · scroll to zoom · ← → next piece · Esc to put down',
+    precedente: 'Previous piece', suivante: 'Next piece', sommaire: 'The benches', fermer: 'Close', plateauPrec: 'Previous bench', plateauSuiv: 'Next bench', sur: (i, n) => `${i} / ${n}`, cm: v => `${v} cm tall (at the book’s scale)`, reduite: n => `scaled 1:${n}`, reduiteLong: n => `shown here at 1:${n}: it would not fit on the bench`, s: v => `${v} s into the scene`,
     vide: 'No pieces on the bench yet.<br>Tag pieces in a scene.js (<code>obj.userData.coulisses = { nom, note }</code>),<br>then run <code>./diorama coulisses &lt;name&gt;</code>.' },
 }[L];
 
@@ -298,7 +299,7 @@ const fill = new THREE.DirectionalLight('#fff0dc', .35); fill.position.set(-3, 5
 const controls = new OrbitControls(camera, cvs); controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = .08; controls.enablePan = false; controls.autoRotateSpeed = .7;
 
 const ui = { noir: document.getElementById('noir'), msg: document.querySelector('#noir .msg'), filet: document.querySelector('#noir .filet'),
-  bulle: document.getElementById('bulle'), fiche: document.getElementById('fiche'), nav: document.getElementById('plateaux'), compte: document.getElementById('compte') };
+  bulle: document.getElementById('bulle'), fiche: document.getElementById('fiche'), nav: document.getElementById('plateaux'), compte: document.getElementById('compte'), barre: document.getElementById('barre') };
 function textes() {
   document.documentElement.lang = L; document.title = C.titrePage;
   for (const el of document.querySelectorAll('[data-c]')) el.textContent = C[el.dataset.c];
@@ -470,49 +471,62 @@ function palette(pl) {
 }
 
 // ---------------------------------------------------------------- caméra
-const cam = { from: null, to: null, t0: 0, dur: 1, pos: new THREE.Vector3(), tgt: new THREE.Vector3(), off: 0, offTo: 0, offFrom: 0 };
+const cam = { from: null, to: null, t0: 0, dur: 1, pos: new THREE.Vector3(), tgt: new THREE.Vector3(), off: 0, offTo: 0, offFrom: 0, offY: 0, offYTo: 0, offYFrom: 0 };
 let mode = 'etabli', courant = 0, inspectee = null, souris = { x: 0, y: 0 }, parallaxe = new THREE.Vector2();
+// sur grand écran, le sommaire occupe la gauche : l'établi se cadre dans ce qui reste (décalage de l'image vers la droite)
+const gauche = () => innerWidth > 900 && ui.nav.offsetWidth ? ui.nav.getBoundingClientRect().right + 8 : 0;
+const decalEtabli = () => -gauche() / 2;
 // cadrage : la plus courte distance (le long d'une direction fixe) qui fait tenir tout le plateau dans l'image
 const camTest = new THREE.PerspectiveCamera(FOV, 1, .01, 40);
 function vuePlateau(i) {
-  const pl = plateaux[i], dir = new THREE.Vector3(0, .52, 1).normalize();
+  const droit = innerWidth / innerHeight < .8;                         // téléphone tenu droit : on regarde l'établi plus d'en haut
+  const pl = plateaux[i], dir = new THREE.Vector3(0, droit ? 1.35 : .52, 1).normalize();
   const box = [pl.x0 + .04, pl.x0 + pl.W - .04, 0, pl.h + .04, BACK + .06, FRONT - .04], pts = [];
   for (const x of box.slice(0, 2)) for (const y of box.slice(2, 4)) for (const z of box.slice(4)) pts.push(new THREE.Vector3(x, y, z));
   const tgt = new THREE.Vector3(pl.cx, pl.h * .32, (box[4] + box[5]) / 2 + .04), v = new THREE.Vector3();
   camTest.aspect = innerWidth / innerHeight; camTest.updateProjectionMatrix();
-  const mx = innerWidth > 900 ? .9 : .96, my = .86;                    // marges : l'en-tête en haut, le pied en bas
+  // marges : l'en-tête en haut, le pied (ou la barre des plateaux) en bas, mesurés en coordonnées d'écran (-1 … 1)
+  const mx = innerWidth > 900 ? .92 * (innerWidth - gauche()) / innerWidth : droit ? 1.02 : .96, hd = document.querySelector('header .marque')?.getBoundingClientRect().bottom || 0;
+  const haut = Math.min(.8, 1 - 2 * (hd + 12) / innerHeight), bas = -Math.min(.9, 1 - 2 * (innerWidth > 900 ? 48 : 84) / innerHeight);
   const tient = d => { camTest.position.copy(tgt).addScaledVector(dir, d); camTest.lookAt(tgt); camTest.updateMatrixWorld();
-    return pts.every(p => { v.copy(p).project(camTest); return Math.abs(v.x) < mx && v.y < my - .1 && v.y > -my && v.z < 1; }); };
+    return pts.every(p => { v.copy(p).project(camTest); return Math.abs(v.x) < mx && v.y < haut && v.y > bas && v.z < 1; }); };
   let a = .5, b = 12; for (let k = 0; k < 30; k++) { const m = (a + b) / 2; tient(m) ? b = m : a = m; }
   // si c'est la largeur qui limite, il reste de la marge en hauteur : on recentre le plateau entre l'en-tête et le pied
   tient(b); let y0 = 1, y1 = -1; for (const p of pts) { v.copy(p).project(camTest); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
-  const dy = ((my - .1 - my) / 2 - (y0 + y1) / 2) * b * Math.tan(FOV / 2 * Math.PI / 180), up = new THREE.Vector3(0, 1, 0).applyQuaternion(camTest.quaternion);
+  const dy = ((haut + bas) / 2 - (y0 + y1) / 2) * b * Math.tan(FOV / 2 * Math.PI / 180), up = new THREE.Vector3(0, 1, 0).applyQuaternion(camTest.quaternion);
   tgt.addScaledVector(up, -dy);
   // en portrait la caméra recule bien plus loin (le plateau doit tenir en largeur) : le brouillard recule d'autant
   const recul = camTest.aspect < .8 ? Math.max(0, b - 4.5) : 0; scene.fog.near = 6 + recul; scene.fog.far = 14 + recul;
   return { pos: tgt.clone().addScaledVector(dir, b), tgt };
 }
-function vuePiece(it) {
+function vuePiece(it, fh = 1, fw = 1) {      // fh, fw : part de la hauteur et de la largeur de l'écran laissée libre par la fiche
   const b = new THREE.Box3().setFromObject(it.g), ctr = b.getCenter(new THREE.Vector3()), r = Math.max(.03, b.getSize(new THREE.Vector3()).length() / 2);
-  const d = r / Math.sin(FOV / 2 * Math.PI / 180) * 1.05, dir = new THREE.Vector3(.35, .45, 1).normalize();
+  const tv = Math.tan(FOV / 2 * Math.PI / 180), demi = Math.min(Math.atan(tv * fh), Math.atan(tv * innerWidth / innerHeight * fw));
+  const d = r / Math.sin(demi) * 1.05, dir = new THREE.Vector3(.35, .45, 1).normalize();
   return { pos: ctr.clone().addScaledVector(dir, d), tgt: ctr, r };
 }
-function voler(v, dur = 1.2, off = 0) {
-  cam.from = { pos: camera.position.clone(), tgt: cam.tgt.clone() }; cam.to = v; cam.t0 = performance.now(); cam.dur = dur * 1000; cam.offFrom = cam.off; cam.offTo = off; reveil(dur * 1000 + 300);
+// off, offY : décalage de l'image (en pixels) pour que le sujet se centre à côté de la fiche, ou au-dessus d'elle
+function voler(v, dur = 1.2, off = 0, offY = 0) {
+  cam.from = { pos: camera.position.clone(), tgt: cam.tgt.clone() }; cam.to = v; cam.t0 = performance.now(); cam.dur = dur * 1000;
+  cam.offFrom = cam.off; cam.offTo = off; cam.offYFrom = cam.offY; cam.offYTo = offY; reveil(dur * 1000 + 300);
 }
 function allerA(i) {
   courant = clamp(i, 0, plateaux.length - 1);
   marquer();
-  demander(courant); voler(vuePlateau(courant));
+  demander(courant); voler(vuePlateau(courant), 1.2, decalEtabli(), 0);
 }
 
 // ---------------------------------------------------------------- sommaire : familles repliables, livres, recherche
 function sommaire() {
   const fams = sections.map(s => ({ ...s, pls: plateaux.map((p, i) => ({ p, i })).filter(x => x.p.famille === s.id) }));
-  ui.nav.innerHTML = `<input id="cherche" type="search" placeholder="${C.chercher}" autocomplete="off">` + fams.map(f => `<div class="fam" data-f="${f.id}">
+  ui.nav.innerHTML = `<div class="entete"><span>${C.sommaire}</span><button type="button" class="fermer-sommaire" aria-label="${esc(C.fermer)}"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13"/></svg></button></div>
+    <label class="recherche"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="5"/><path d="M10.5 10.5 15 15"/></svg><input id="cherche" type="search" placeholder="${C.chercher}" autocomplete="off" enterkeyhint="search"></label>
+    <div class="liste-livres">` + fams.map(f => `<div class="fam" data-f="${f.id}">
     <button class="tete" data-i="${f.debut}">${esc(TL.familles[f.id]?.nom || f.id)}<span>${C.livres(f.pls.length)}</span></button>
-    <div class="liste">${f.pls.map(({ p, i }) => `<button data-i="${i}" data-q="${esc([tr(p.lot.b, 'titre'), tr(p.lot.b, 'lieu'), p.lot.b.annee, ...p.items.map(it => it.p.nom)].join(' ').toLowerCase())}">${esc(tr(p.lot.b, 'titre'))}<span>${C.pieces(p.items.length)}</span></button>`).join('')}</div></div>`).join('');
-  ui.nav.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('tete') && b.parentElement.classList.contains('ouverte') && !ui.nav.classList.contains('filtre')) { b.parentElement.classList.remove('ouverte'); return; } allerA(+b.dataset.i); };
+    <div class="liste">${f.pls.map(({ p, i }) => `<button data-i="${i}" data-q="${esc([tr(p.lot.b, 'titre'), tr(p.lot.b, 'lieu'), p.lot.b.annee, ...p.items.map(it => it.p.nom)].join(' ').toLowerCase())}">${esc(tr(p.lot.b, 'titre'))}<span>${C.pieces(p.items.length)}</span></button>`).join('')}</div></div>`).join('') + '</div>';
+  ui.nav.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('fermer-sommaire')) { ouvrirSommaire(false); return; }
+    if (b.closest('.liste')) ouvrirSommaire(false);
+    if (b.classList.contains('tete') && b.parentElement.classList.contains('ouverte') && !ui.nav.classList.contains('filtre')) { b.parentElement.classList.remove('ouverte'); return; } allerA(+b.dataset.i); };
   const cherche = ui.nav.querySelector('#cherche');
   cherche.oninput = () => {
     const q = cherche.value.trim().toLowerCase(); ui.nav.classList.toggle('filtre', !!q);
@@ -520,30 +534,52 @@ function sommaire() {
     for (const f of ui.nav.querySelectorAll('.fam')) f.hidden = !!q && !f.querySelector('.liste button:not([hidden])');
     const premier = ui.nav.querySelector('.liste button:not([hidden])'); if (q && premier) allerA(+premier.dataset.i);
   };
-  cherche.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { cherche.value = ''; cherche.oninput(); cherche.blur(); } };
+  cherche.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { cherche.value = ''; cherche.oninput(); cherche.blur(); ouvrirSommaire(false); } };
 }
 function marquer() {
   const fam = plateaux[courant]?.famille;
   for (const f of ui.nav.querySelectorAll('.fam')) f.classList.toggle('ouverte', f.dataset.f === fam);
   for (const b of ui.nav.querySelectorAll('.liste button')) b.classList.toggle('actif', +b.dataset.i === courant);
   ui.nav.querySelector('.liste button.actif')?.scrollIntoView({ block: 'nearest' });
+  const pl = plateaux[courant]; if (!pl) return;
+  ui.barre.querySelector('b').textContent = tr(pl.lot.b, 'titre');
+  ui.barre.querySelector('small').textContent = `${C.pieces(pl.items.length)} · ${C.sur(courant + 1, plateaux.length)}`;
+  ui.barre.querySelector('#avant').disabled = courant === 0; ui.barre.querySelector('#apres').disabled = courant === plateaux.length - 1;
 }
+// sur téléphone et tablette, le sommaire monte du bas quand on touche le titre de la barre
+function ouvrirSommaire(o) {
+  document.body.classList.toggle('sommaire', o); ui.barre.querySelector('#choisir').setAttribute('aria-expanded', o);
+  if (o) ui.nav.querySelector('.liste button.actif')?.scrollIntoView({ block: 'center' });
+}
+ui.barre.querySelector('#avant').onclick = () => allerA(courant - 1);
+ui.barre.querySelector('#apres').onclick = () => allerA(courant + 1);
+ui.barre.querySelector('#choisir').onclick = () => ouvrirSommaire(!document.body.classList.contains('sommaire'));
+document.getElementById('voile').onclick = () => ouvrirSommaire(false);
+ui.barre.querySelector('#avant').setAttribute('aria-label', C.plateauPrec); ui.barre.querySelector('#apres').setAttribute('aria-label', C.plateauSuiv);
+poignee(ui.fiche, () => reposer());
 
 // ---------------------------------------------------------------- examen d'une pièce
+const FLECHE_G = '<svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>', FLECHE_D = '<svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg>';
 function examiner(it) {
-  inspectee = it; mode = 'examen'; document.body.classList.add('inspecte'); ui.bulle.classList.remove('visible');
-  const v = vuePiece(it), large = innerWidth > 900, b = it.plateau.lot.b;
-  controls.enabled = false; voler(v, 1.3, large ? Math.min(440, innerWidth * .38) / 2 : 0);
-  controls.minDistance = v.r * .7; controls.maxDistance = v.r * 8;
+  inspectee = it; mode = 'examen'; document.body.classList.add('inspecte'); document.body.classList.remove('sommaire'); ui.bulle.classList.remove('visible');
+  const b = it.plateau.lot.b;
   const h = Math.round(it.vraie.y * 50 * 10) / 10;          // 1 unité ≈ 50 cm de maquette ; la vraie taille, pas celle de la réduction
-  ui.fiche.innerHTML = `<div class="livre">${esc(tr(b, 'titre'))}</div><h2>${esc(it.p.nom)}</h2>${it.p.note ? `<p class="note">${esc(it.p.note)}</p>` : ''}
+  ui.fiche.innerHTML = `<button class="poignee" type="button" aria-label="${esc(TL.deplier)}"></button>
+    <button class="fermer" type="button" aria-label="${esc(C.reposer)}" title="${esc(C.reposer)}"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13"/></svg></button>
+    <div class="defile"><div class="surtitre">${esc(tr(b, 'titre'))}</div><h2>${esc(it.p.nom)}</h2>${it.p.note ? `<p class="note">${esc(it.p.note)}</p>` : ''}
     <dl><dt>${C.livre}</dt><dd>${esc(tr(b, 'titre'))}${b.date || b.annee ? ` · ${esc(tr(b, 'date') || b.annee)}` : ''}</dd>
     <dt>${C.taille}</dt><dd>${C.cm(h)}${it.k < 1 ? `<br><i>${C.reduiteLong(Math.round(1 / it.k))}</i>` : ''}</dd><dt>${C.posee}</dt><dd>${C.s(it.p.t)}${(b.pages || 1) > 1 ? ` · ${C.page} ${it.p.page}` : ''}</dd></dl>
-    <div class="actions"><a id="voir" href="${b.url}">${C.voir}</a><button id="reposer">${C.reposer}</button></div>
-    <div class="touches">${TACTILE ? C.touchesTactile : C.touches}</div>
-    <div class="suite"><button id="prec">${C.precedente}</button><button id="suiv">${C.suivante}</button></div>`;
-  ui.fiche.classList.add('visible');
-  document.getElementById('reposer').onclick = reposer;
+    <p class="touches">${TACTILE ? C.touchesTactile : C.touches}</p></div>
+    <div class="actions"><button class="voisine" id="prec" type="button" aria-label="${esc(C.precedente)}" title="${esc(C.precedente)}">${FLECHE_G}</button>
+      <a class="principal" id="voir" href="${b.url}">${C.voir}</a>
+      <button class="voisine" id="suiv" type="button" aria-label="${esc(C.suivante)}" title="${esc(C.suivante)}">${FLECHE_D}</button></div>`;
+  ui.fiche.classList.remove('deplie'); ui.fiche.classList.add('visible');
+  // la pièce se cadre dans ce que la fiche laisse voir : au-dessus d'elle (téléphone en portrait) ou à sa gauche
+  const hb = hauteurFeuillet(), lc = hb ? 0 : ui.fiche.offsetWidth + 24;
+  const v = vuePiece(it, hb ? (innerHeight - hb) / innerHeight : 1, lc ? (innerWidth - lc) / innerWidth : 1);
+  controls.enabled = false; voler(v, 1.3, lc / 2, hb / 2);
+  controls.minDistance = v.r * .7; controls.maxDistance = v.r * 8;
+  ui.fiche.querySelector('.fermer').onclick = reposer;
   document.getElementById('prec').onclick = () => voisine(-1); document.getElementById('suiv').onclick = () => voisine(1);
   cvs.classList.add('tourne'); cvs.classList.remove('main');
 }
@@ -558,7 +594,7 @@ function reposer() {
   if (mode !== 'examen') return;
   mode = 'etabli'; inspectee = null; controls.enabled = false; controls.autoRotate = false;
   document.body.classList.remove('inspecte'); ui.fiche.classList.remove('visible'); cvs.classList.remove('tourne');
-  voler(vuePlateau(courant), 1.2, 0);
+  voler(vuePlateau(courant), 1.2, decalEtabli(), 0);
 }
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -594,12 +630,13 @@ addEventListener('wheel', e => {
   if (Math.abs(roue) > 60 && now - roueT > 700) { allerA(courant + Math.sign(roue)); roue = 0; roueT = now; }
 }, { passive: true });
 addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('sommaire')) { ouvrirSommaire(false); return; }
   if (mode === 'examen') { if (e.key === 'Escape') reposer(); else if (e.key === 'ArrowRight') voisine(1); else if (e.key === 'ArrowLeft') voisine(-1); return; }
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown') allerA(courant + 1); else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') allerA(courant - 1);
 });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight);
-  if (mode === 'etabli' && plateaux.length) { const v = vuePlateau(courant); camera.position.copy(v.pos); cam.tgt.copy(v.tgt); } reveil(500);
+  if (mode === 'etabli' && plateaux.length) { const v = vuePlateau(courant); camera.position.copy(v.pos); cam.tgt.copy(v.tgt); cam.off = cam.offTo = decalEtabli(); cam.offY = cam.offYTo = 0; } reveil(500);
 });
 
 // ---------------------------------------------------------------- boucle : on ne dessine que si quelque chose bouge
@@ -611,7 +648,7 @@ function frame(now) {
   if (lampes.placer(cam.tgt)) { renderer.shadowMap.needsUpdate = true; bouge = true; }
   if (cam.to) {
     const k = ease(clamp((now - cam.t0) / cam.dur));
-    camera.position.lerpVectors(cam.from.pos, cam.to.pos, k); cam.tgt.lerpVectors(cam.from.tgt, cam.to.tgt, k); cam.off = lerp(cam.offFrom, cam.offTo, k);
+    camera.position.lerpVectors(cam.from.pos, cam.to.pos, k); cam.tgt.lerpVectors(cam.from.tgt, cam.to.tgt, k); cam.off = lerp(cam.offFrom, cam.offTo, k); cam.offY = lerp(cam.offYFrom, cam.offYTo, k);
     camera.lookAt(cam.tgt);
     if (k >= 1) { cam.to = null; if (mode === 'examen') { controls.target.copy(cam.tgt); controls.enabled = true; controls.autoRotate = true; controls.update(); } }
     bouge = true;
@@ -623,7 +660,7 @@ function frame(now) {
   } else if (mode === 'examen') { controls.update(); if (controls.autoRotate) bouge = true; }
   // la pièce survolée se soulève d'un centimètre
   for (const it of pieces) { const want = it === survol ? 1 : 0; if (Math.abs(it.lift - want) > .002) { it.lift = lerp(it.lift, want, .18); it.g.position.y = it.y0 + .018 * ease(it.lift); it.g.rotation.z = .025 * ease(it.lift) * Math.sin(it.num); bouge = true; renderer.shadowMap.needsUpdate = true; } }
-  if (cam.off || cam.offTo) camera.setViewOffset(innerWidth, innerHeight, cam.off, 0, innerWidth, innerHeight); else camera.clearViewOffset();
+  if (cam.off || cam.offTo || cam.offY || cam.offYTo) camera.setViewOffset(innerWidth, innerHeight, cam.off, cam.offY, innerWidth, innerHeight); else camera.clearViewOffset();
   if (bouge) reveil(120);
   if (now < eveilJusqua) rendre();
 }
@@ -636,7 +673,7 @@ function frame(now) {
   if (!lots.length) { const v = document.getElementById('vide'); v.innerHTML = C.vide; v.style.display = 'grid'; ui.noir.classList.add('leve'); ui.compte.textContent = C.compte(0, 0); return; }
   performance.mark('c:charge'); construire(lots); performance.mark('c:construit');
   ui.compte.textContent = C.compte(plateaux.reduce((a, p) => a + p.items.length, 0), plateaux.length);
-  sommaire();
+  sommaire(); ui.barre.hidden = false;
   // ?livre=<id> : on entre directement sur le plateau de ce livre (les copies du banc d'essai retombent sur l'original)
   const q = new URLSearchParams(location.search).get('livre'), d0 = Math.max(0, plateaux.findIndex(p => p.lot.b.id === q), q ? plateaux.findIndex(p => p.lot.b.id === q.replace(/~\d+$/, '')) : -1);
   courant = d0;

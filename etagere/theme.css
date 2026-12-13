@@ -1,0 +1,136 @@
+/* Thème commun de la bibliothèque et de l'envers du décor.
+   Deux matières : la nuit du noyer (la scène, l'en-tête posé dessus) et le papier crème des feuillets (fiche, bulle).
+   Une seule serif, Fraunces (SIL Open Font License), hébergée avec le site : romain et italique, caractères latins,
+   axes variables (graisse, corps optique, douceur). Un accent ocre, une échelle d'espacements, les marges des écrans à encoche. */
+@font-face { font-family: 'Fraunces'; font-style: normal; font-weight: 300 600; font-display: swap; src: url(./polices/fraunces.woff2) format('woff2'); }
+@font-face { font-family: 'Fraunces'; font-style: italic; font-weight: 300 600; font-display: swap; src: url(./polices/fraunces-italique.woff2) format('woff2'); }
+:root {
+  --or: #d8b25c; --or-clair: #f0d79a; --encre: #efe4cc; --encre-2: #b9ab8e; --fond: #0b0806;
+  --papier: #f4ecdb; --papier-2: #ebdfc6; --filet: #dccdaf; --brun: #2b2016; --brun-2: #6b5a43; --brun-3: #8f7c60; --ocre: #9c7429;
+  --serif: 'Fraunces', 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --e1: 4px; --e2: 8px; --e3: 12px; --e4: 16px; --e5: 24px; --e6: 32px; --e7: 40px;
+  --r-carte: 18px; --r-ctl: 12px; --ombre: 0 30px 70px -20px rgba(0,0,0,.75), 0 8px 24px rgba(0,0,0,.35);
+  --hg: env(safe-area-inset-top, 0px); --bas: env(safe-area-inset-bottom, 0px); --gch: env(safe-area-inset-left, 0px); --drt: env(safe-area-inset-right, 0px);
+  --bord: max(var(--e6), var(--gch)); --doux: cubic-bezier(.2, .8, .2, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--fond); color: var(--encre); font-family: var(--serif); font-weight: 350; font-variation-settings: 'SOFT' 60; font-optical-sizing: auto; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+button, input, select { font-family: var(--serif); font-weight: inherit; font-variation-settings: inherit; }
+:focus-visible { outline: 2px solid var(--or); outline-offset: 2px; }
+canvas#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: default; touch-action: none; }
+canvas#scene.main { cursor: pointer; }
+
+/* ---- en-tête : posé sur la scène, dans un voile chaud */
+header { position: fixed; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e5);
+  padding: calc(var(--e5) + var(--hg)) max(var(--e7), var(--drt)) 56px max(var(--e7), var(--gch)); pointer-events: none;
+  background: linear-gradient(rgba(14,9,5,.88), rgba(14,9,5,.5) 60%, transparent); transition: opacity .45s, transform .45s var(--doux); }
+header > * { pointer-events: auto; }
+.marque small { display: block; font-size: 11px; letter-spacing: .36em; text-transform: uppercase; color: var(--or); }
+.marque h1 { margin: var(--e2) 0 var(--e1); font-weight: 340; font-style: italic; font-size: 38px; line-height: 1.05; color: var(--encre); text-shadow: 0 2px 14px #000; }
+.marque p { margin: 0; font-size: 14px; color: var(--encre-2); font-style: italic; }
+.liens { display: flex; flex-wrap: wrap; gap: var(--e1) var(--e4); margin-top: var(--e3); }
+.liens a { font-size: 14px; font-style: italic; color: var(--or); text-decoration: none; border-bottom: 1px solid rgba(216,178,92,.35); transition: color .25s, border-color .25s; }
+.liens a:hover { color: var(--or-clair); border-color: var(--or); }
+
+.langues { display: flex; font-size: 12px; }
+.langues button { background: none; border: 0; color: var(--encre-2); font: 12px var(--serif); letter-spacing: .14em; cursor: pointer; padding: 6px 8px; opacity: .7; }
+.langues button + button { border-left: 1px solid rgba(216,178,92,.3); }
+.langues button.actif { color: var(--or-clair); opacity: 1; }
+
+/* ---- bulle au survol : un petit papier */
+#bulle { position: fixed; pointer-events: none; z-index: 4; padding: var(--e3) var(--e4); max-width: 320px; background: var(--papier); color: var(--brun);
+  border-radius: var(--r-ctl); box-shadow: var(--ombre); opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
+#bulle.visible { opacity: 1; transform: none; }
+#bulle b { display: block; font-weight: 380; font-size: 17px; line-height: 1.25; }
+#bulle i { display: block; font-size: 13px; color: var(--brun-2); margin-top: 3px; }
+#bulle small { display: block; margin-top: var(--e2); font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--ocre); }
+
+/* ---- fiche du livre choisi : un feuillet posé à droite (bureau), monté du bas (téléphone en portrait) */
+aside#fiche { position: fixed; z-index: 5; top: calc(var(--e5) + var(--hg)); right: max(var(--e5), var(--drt)); max-height: calc(100dvh - var(--e5) * 2 - var(--hg) - var(--bas)); width: min(440px, 38vw);
+  display: flex; flex-direction: column; background: var(--papier); color: var(--brun); border-radius: var(--r-carte); box-shadow: var(--ombre); overflow: hidden;
+  opacity: 0; transform: translateX(24px); pointer-events: none; transition: opacity .45s var(--doux), transform .55s var(--doux), max-height .45s var(--doux); }
+aside#fiche.visible { opacity: 1; transform: none; pointer-events: auto; }
+#fiche .poignee { display: none; }
+#fiche .fermer { position: absolute; top: var(--e3); right: var(--e3); z-index: 2; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent;
+  color: var(--brun-2); cursor: pointer; display: grid; place-items: center; transition: background .2s, color .2s; }
+#fiche .fermer:hover { background: var(--papier-2); color: var(--brun); }
+#fiche .fermer svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.6; fill: none; }
+#fiche .defile { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--e6) var(--e6) var(--e5); scrollbar-width: thin; scrollbar-color: var(--filet) transparent; }
+#fiche .surtitre { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--ocre); padding-right: 40px; }
+#fiche h2 { font-weight: 370; font-size: 31px; line-height: 1.1; margin: var(--e2) 0 var(--e2); color: var(--brun); text-wrap: balance; }
+#fiche .sous { font-style: italic; color: var(--brun-2); font-size: 16px; line-height: 1.4; margin: 0 0 var(--e4); }
+#fiche .langue { display: inline-block; margin: 0 0 var(--e4); font-size: 12px; font-style: italic; color: var(--ocre); border: 1px solid var(--filet); border-radius: 999px; padding: 2px 10px; }
+#fiche .reperes { display: flex; flex-wrap: wrap; gap: var(--e2); margin: 0 0 var(--e5); padding: 0; list-style: none; }
+#fiche .reperes li { font-size: 13px; color: var(--brun-2); background: var(--papier-2); border-radius: 999px; padding: 4px 12px; }
+#fiche figure { margin: 0 0 var(--e5); border-radius: var(--r-ctl); overflow: hidden; background: var(--papier-2); box-shadow: 0 1px 0 rgba(255,255,255,.6), 0 10px 24px -12px rgba(43,32,22,.5); }
+#fiche figure img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+#fiche .resume { font-size: 16px; line-height: 1.62; color: #3a2d20; margin: 0 0 var(--e5); hyphens: auto; text-align: left; }
+#fiche .resume::first-letter { font-size: 3.15em; float: left; line-height: .74; padding: 7px var(--e2) 0 0; color: var(--ocre); font-weight: 400; }
+@supports (initial-letter: 2) or (-webkit-initial-letter: 2) {
+  #fiche .resume::first-letter { float: none; font-size: inherit; line-height: inherit; padding: 0; margin-right: 7px; -webkit-initial-letter: 2; initial-letter: 2; }
+}
+#fiche dl { display: grid; grid-template-columns: auto 1fr; gap: var(--e2) var(--e5); margin: 0 0 var(--e5); font-size: 14px; border-top: 1px solid var(--filet); padding-top: var(--e4); }
+#fiche dt { color: var(--brun-3); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; padding-top: 3px; }
+#fiche dd { margin: 0; color: var(--brun); overflow-wrap: anywhere; }
+#fiche .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--e5); }
+#fiche .tags span { font-size: 12.5px; font-style: italic; color: var(--brun-2); border: 1px solid var(--filet); border-radius: 999px; padding: 2px 10px; }
+#fiche details { margin: 0 0 var(--e5); font-size: 14px; color: var(--brun-2); border-top: 1px solid var(--filet); padding-top: var(--e3); }
+#fiche summary { cursor: pointer; color: var(--brun); list-style: none; display: flex; align-items: center; justify-content: space-between; padding: var(--e1) 0; }
+#fiche summary::-webkit-details-marker { display: none; }
+#fiche summary::after { content: '+'; font-size: 18px; color: var(--ocre); transition: transform .25s; }
+#fiche details[open] summary::after { transform: rotate(45deg); }
+#fiche details ul { margin: var(--e2) 0 0; padding-left: 18px; line-height: 1.5; }
+#fiche details li + li { margin-top: var(--e1); }
+#fiche .vers-coulisses { display: inline-block; font-size: 14px; font-style: italic; color: var(--ocre); text-decoration: none; border-bottom: 1px solid rgba(156,116,41,.35); }
+#fiche .vers-coulisses:hover { color: var(--brun); border-color: var(--brun); }
+#fiche .actions { flex: none; display: flex; align-items: center; gap: var(--e3); padding: var(--e4) var(--e6) var(--e5); border-top: 1px solid var(--filet); background: var(--papier); }
+#fiche .principal { flex: 1; text-decoration: none; min-height: 48px; border: 0; border-radius: var(--r-ctl); background: var(--brun); color: var(--papier); font: 16px var(--serif); letter-spacing: .03em;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; gap: var(--e2); transition: background .2s, transform .15s; }
+#fiche .principal:hover { background: #3d2e1f; }
+#fiche .principal:active { transform: scale(.985); }
+#fiche .principal svg { width: 18px; height: 18px; stroke: var(--or-clair); fill: none; stroke-width: 1.4; }
+#fiche .touches { font-size: 12px; color: var(--brun-3); font-style: italic; line-height: 1.35; max-width: 9.5em; }
+
+/* ---- pied */
+footer { position: fixed; left: max(var(--e7), var(--gch)); bottom: calc(var(--e5) + var(--bas)); font-size: 12.5px; font-style: italic; color: rgba(185,171,142,.6); z-index: 3; pointer-events: none; }
+
+/* ---- écrans étroits : en-tête compact ; la fiche se pose à droite, un peu plus large */
+@media (max-width: 900px) {
+  header { flex-direction: column; gap: var(--e3); padding: calc(var(--e4) + var(--hg)) 0 36px; }
+  .marque { padding: 0 calc(var(--e5) + var(--drt)) 0 calc(var(--e5) + var(--gch)); width: 100%; }
+  .marque small { font-size: 10px; }
+  .marque h1 { font-size: 28px; margin: 6px 0 2px; }
+  .marque p { font-size: 13px; }
+  .liens { margin-top: var(--e2); gap: 2px var(--e4); }
+  .liens a { font-size: 13px; }
+  .haut { position: absolute; top: calc(var(--e3) + var(--hg)); right: calc(var(--e3) + var(--drt)); gap: var(--e1); }
+  body.choix header, body.inspecte header { opacity: 0; transform: translateY(-12px); pointer-events: none; }
+  body.choix header > *, body.inspecte header > * { pointer-events: none; }
+  footer { left: var(--e5); right: var(--e5); text-align: center; bottom: calc(var(--e4) + var(--bas)); }
+  aside#fiche { top: calc(var(--e3) + var(--hg)); right: calc(var(--e3) + var(--drt)); max-height: calc(100dvh - var(--e3) * 2 - var(--hg) - var(--bas)); width: min(400px, 48vw); }
+  #fiche .defile { padding: var(--e5) var(--e5) var(--e4); }
+  #fiche .actions { padding: var(--e3) var(--e5) var(--e4); }
+  #fiche h2 { font-size: 28px; }
+}
+/* téléphone en portrait : la fiche monte du bas et laisse voir le livre ; la poignée la déplie en entier */
+@media (max-width: 900px) and (orientation: portrait) {
+  aside#fiche { top: auto; left: calc(var(--e2) + var(--gch)); right: calc(var(--e2) + var(--drt)); bottom: calc(var(--e2) + var(--bas)); width: auto;
+    max-height: min(56dvh, 540px); height: min(56dvh, 540px); transform: translateY(calc(100% + 40px)); opacity: 1; border-radius: 22px; transition: transform .5s var(--doux), height .45s var(--doux), max-height .45s var(--doux); }
+  aside#fiche.visible { transform: translateY(var(--tire, 0px)); }
+  aside#fiche.deplie { height: calc(100dvh - var(--e2) * 2 - var(--hg) - var(--bas)); max-height: calc(100dvh - var(--e2) * 2 - var(--hg) - var(--bas)); }
+  aside#fiche.tire { transition: none; }
+  #fiche .poignee { display: flex; justify-content: center; flex: none; width: 100%; height: 28px; padding: 10px 0 0; border: 0; background: none; cursor: grab; touch-action: none; }
+  #fiche .poignee::before { content: ''; width: 40px; height: 5px; border-radius: 5px; background: var(--filet); }
+  #fiche .fermer { top: var(--e2); }
+  #fiche .defile { padding: var(--e1) var(--e5) var(--e4); }
+  #fiche .surtitre { padding-right: 44px; letter-spacing: .22em; }
+  #fiche h2 { font-size: 27px; }
+  #fiche .resume { hyphens: manual; }
+  #fiche .touches { display: none; }
+  #fiche .actions { padding: var(--e3) var(--e4) var(--e4); }
+}
+/* au doigt : pas de survol ni de raccourcis clavier */
+@media (pointer: coarse) {
+  #bulle, #fiche .touches { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { aside#fiche, header { transition-duration: .01s; } }

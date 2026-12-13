@@ -2,115 +2,59 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0806">
 <title>La bibliothèque — dioramas en papier</title>
 <link rel="icon" href="data:,">
+<link rel="preload" href="./etagere/polices/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./etagere/theme.css">
 <style>
-:root {
-  --or: #d8b25c; --or-clair: #f0d79a; --encre: #efe4cc; --encre-2: #b9ab8e; --fond: #0b0806;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--fond); color: var(--encre); font-family: var(--serif); overflow: hidden; }
-canvas#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: default; touch-action: none; }
-canvas#scene.main { cursor: pointer; }
-
-/* ---- en-tête */
-header { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;
-  padding: 28px 40px 60px; pointer-events: none; background: linear-gradient(rgba(8,6,4,.86), rgba(8,6,4,.55) 55%, transparent); z-index: 3; }
-header > * { pointer-events: auto; }
-.marque small { display: block; font-size: 11px; letter-spacing: .38em; text-transform: uppercase; color: var(--or); opacity: .85; }
-.marque h1 { margin: 6px 0 4px; font-weight: 400; font-style: italic; font-size: 38px; letter-spacing: .01em; color: var(--encre); text-shadow: 0 2px 14px #000; }
-.marque p { margin: 0; font-size: 14px; color: var(--encre-2); font-style: italic; }
-.marque a { display: inline-block; margin-top: 10px; font-size: 14px; font-style: italic; color: var(--or); text-decoration: none; letter-spacing: .02em;
-  border-bottom: 1px solid rgba(216,178,92,.35); transition: color .25s, border-color .25s; }
-.marque a:hover { color: var(--or-clair); border-color: var(--or); }
-.marque a + a { margin-left: 18px; }
-.outils { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
-.recherche { position: relative; }
-.recherche input { width: 280px; background: transparent; border: 0; border-bottom: 1px solid rgba(216,178,92,.45); color: var(--encre);
-  font: italic 16px var(--serif); padding: 6px 4px 6px 26px; outline: none; transition: border-color .3s; }
-.recherche input::placeholder { color: rgba(239,228,204,.4); }
-.recherche input:focus { border-color: var(--or); }
-.recherche svg { position: absolute; left: 2px; top: 8px; width: 15px; height: 15px; stroke: var(--or); fill: none; stroke-width: 1.4; opacity: .8; }
-.familles { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.familles button { background: rgba(20,14,9,.55); border: 1px solid rgba(216,178,92,.28); color: var(--encre-2); border-radius: 999px;
-  font: 13px var(--serif); letter-spacing: .04em; padding: 5px 14px; cursor: pointer; transition: all .25s; }
+/* Bibliothèque : ce qui lui est propre (recherche, familles, rayons). Le reste vient de etagere/theme.css. */
+.outils { display: flex; flex-direction: column; align-items: flex-end; gap: var(--e3); }
+.haut { display: flex; align-items: center; gap: var(--e3); }
+.recherche { position: relative; display: block; }
+.recherche input { width: 340px; height: 40px; background: rgba(24,16,10,.6); border: 1px solid rgba(216,178,92,.3); border-radius: 999px; color: var(--encre);
+  font: italic 350 14.5px var(--serif); padding: 0 var(--e4) 0 38px; outline: none; transition: border-color .3s, background .3s; -webkit-appearance: none; appearance: none; }
+.recherche input::placeholder { color: rgba(239,228,204,.45); }
+.recherche input:focus { border-color: var(--or); background: rgba(24,16,10,.85); }
+.recherche input::-webkit-search-cancel-button { filter: sepia(1) saturate(3) hue-rotate(5deg); }
+.recherche svg { position: absolute; left: 14px; top: 12px; width: 16px; height: 16px; stroke: var(--or); fill: none; stroke-width: 1.5; pointer-events: none; }
+.loupe { display: none; }
+.familles { display: flex; gap: var(--e2); flex-wrap: wrap; justify-content: flex-end; }
+.familles button, #langue-livres { background: rgba(24,16,10,.55); border: 1px solid rgba(216,178,92,.26); color: var(--encre-2); border-radius: 999px;
+  font: 14px var(--serif); letter-spacing: .02em; padding: 7px 15px; cursor: pointer; white-space: nowrap; transition: color .25s, border-color .25s, background .25s; }
 .familles button:hover { color: var(--encre); border-color: rgba(216,178,92,.6); }
-.familles button.actif { background: linear-gradient(#3a2a14, #241a0e); color: var(--or-clair); border-color: var(--or); }
+.familles button.actif { background: var(--papier); color: var(--brun); border-color: var(--papier); }
+.ligne { display: flex; gap: var(--e2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
-.langues { display: flex; gap: 2px; font-size: 12px; letter-spacing: .14em; }
-.langues button { background: none; border: 0; color: var(--encre-2); font: 12px var(--serif); letter-spacing: .14em; cursor: pointer; padding: 2px 6px; opacity: .7; }
-.langues button + button { border-left: 1px solid rgba(216,178,92,.3); }
-.langues button.actif { color: var(--or-clair); opacity: 1; }
-.ligne { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-#langue-livres { background: rgba(20,14,9,.55); border: 1px solid rgba(216,178,92,.28); color: var(--encre-2); border-radius: 999px; font: 13px var(--serif); padding: 5px 12px; cursor: pointer; }
-#fiche .langue { display: inline-block; margin: -12px 0 18px; font-size: 12px; font-style: italic; color: var(--or); border: 1px solid rgba(216,178,92,.35); border-radius: 999px; padding: 2px 10px; }
-
-/* ---- rayons (navigation) */
-nav#rayons { position: fixed; left: 40px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; z-index: 3; }
-nav#rayons button { background: none; border: 0; text-align: left; color: var(--encre-2); font: 14px var(--serif); padding: 7px 0 7px 18px; cursor: pointer;
-  position: relative; letter-spacing: .03em; transition: color .3s; }
-nav#rayons button::before { content: ''; position: absolute; left: 0; top: 50%; width: 8px; height: 1px; background: currentColor; transition: width .3s; }
+/* ---- rayons (navigation, à gauche) */
+nav#rayons { position: fixed; left: max(var(--e7), var(--gch)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: var(--e1); z-index: 3; }
+nav#rayons button { background: none; border: 0; text-align: left; color: var(--encre-2); font: 15px var(--serif); padding: var(--e2) 0 var(--e2) 22px; cursor: pointer;
+  position: relative; transition: color .3s; }
+nav#rayons button::before { content: ''; position: absolute; left: 0; top: 50%; width: 10px; height: 1px; background: currentColor; transition: width .3s, background .3s; }
+nav#rayons button:hover { color: var(--encre); }
 nav#rayons button.actif { color: var(--or-clair); }
-nav#rayons button.actif::before { width: 12px; background: var(--or); }
+nav#rayons button.actif::before { width: 16px; background: var(--or); }
+nav#rayons button span { display: block; font-size: 12px; font-style: italic; opacity: .6; margin-top: 2px; }
 nav#rayons, footer, .outils { transition: opacity .5s; }
 body.choix nav#rayons, body.choix footer, body.choix .outils { opacity: 0; pointer-events: none; }
-nav#rayons button span { display: block; font-size: 11px; font-style: italic; opacity: .6; }
 
-/* ---- bulle au survol */
-#bulle { position: fixed; pointer-events: none; z-index: 4; padding: 10px 14px 11px; max-width: 320px; background: rgba(14,10,7,.88);
-  border: 1px solid rgba(216,178,92,.35); border-radius: 3px; box-shadow: 0 10px 30px rgba(0,0,0,.5); opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
-#bulle.visible { opacity: 1; transform: none; }
-#bulle b { display: block; font-weight: 400; font-size: 17px; color: var(--encre); }
-#bulle i { display: block; font-size: 13px; color: var(--encre-2); margin-top: 2px; }
-#bulle small { display: block; margin-top: 6px; font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--or); }
-
-/* ---- fiche du livre choisi */
-aside#fiche { position: fixed; top: 0; right: 0; bottom: 0; width: min(500px, 40vw); z-index: 5; padding: 120px 48px 40px 44px; overflow-y: auto;
-  background: linear-gradient(90deg, rgba(10,7,5,0), rgba(10,7,5,.9) 18%, rgba(10,7,5,.96)); opacity: 0; transform: translateX(30px);
-  pointer-events: none; transition: opacity .5s, transform .5s; scrollbar-width: thin; scrollbar-color: #4a3a22 transparent; }
-aside#fiche.visible { opacity: 1; transform: none; pointer-events: auto; }
-#fiche .famille { font-size: 11px; letter-spacing: .34em; text-transform: uppercase; color: var(--or); }
-#fiche h2 { font-weight: 400; font-size: 36px; line-height: 1.08; margin: 10px 0 8px; color: var(--encre); }
-#fiche .sous { font-style: italic; color: var(--encre-2); font-size: 16px; margin: 0 0 22px; }
-#fiche figure { margin: 0 0 22px; padding: 6px; border: 1px solid rgba(216,178,92,.4); background: #120d08; position: relative; }
-#fiche figure::after { content: ''; position: absolute; inset: 2px; border: 1px solid rgba(216,178,92,.18); pointer-events: none; }
-#fiche figure img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
-#fiche .resume { font-size: 16.5px; line-height: 1.6; color: #e2d6bd; margin: 0 0 22px; hyphens: auto; text-align: justify; }
-#fiche .resume::first-letter { font-size: 3.1em; float: left; line-height: .82; padding: 6px 8px 0 0; color: var(--or); }
-#fiche dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 18px; margin: 0 0 20px; font-size: 14px;
-  border-top: 1px solid rgba(216,178,92,.2); border-bottom: 1px solid rgba(216,178,92,.2); padding: 14px 0; }
-#fiche dt { color: var(--or); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; padding-top: 3px; }
-#fiche dd { margin: 0; color: var(--encre); }
-#fiche .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
-#fiche .tags span { font-size: 12px; font-style: italic; color: var(--encre-2); border: 1px solid rgba(239,228,204,.18); border-radius: 999px; padding: 2px 10px; }
-#fiche details { margin: 0 0 26px; font-size: 13.5px; color: var(--encre-2); }
-#fiche summary { cursor: pointer; color: var(--encre); letter-spacing: .04em; }
-#fiche details ul { margin: 10px 0 0; padding-left: 18px; line-height: 1.5; }
-#fiche .actions { display: flex; gap: 12px; align-items: center; }
-#fiche .actions button { font: 15px var(--serif); letter-spacing: .06em; cursor: pointer; border-radius: 2px; padding: 12px 22px; transition: all .25s; }
-#ouvrir { background: linear-gradient(#e2c06c, #b8913f); color: #20160b; border: 1px solid #f0d79a; box-shadow: 0 6px 22px rgba(216,178,92,.25); }
-#ouvrir:hover { filter: brightness(1.08); box-shadow: 0 8px 30px rgba(216,178,92,.4); }
-#ranger { background: transparent; color: var(--encre-2); border: 1px solid rgba(239,228,204,.25); }
-#ranger:hover { color: var(--encre); border-color: rgba(239,228,204,.5); }
-#fiche .vers-coulisses { display: inline-block; margin-top: 22px; font-size: 14px; font-style: italic; color: var(--or); text-decoration: none; border-bottom: 1px solid rgba(216,178,92,.35); }
-#fiche .vers-coulisses:hover { color: var(--or-clair); border-color: var(--or); }
-#fiche .touches { margin-top: 14px; font-size: 11.5px; color: rgba(185,171,142,.6); font-style: italic; }
-
-/* ---- pied, chargement, fondu */
-footer { position: fixed; left: 40px; bottom: 22px; font-size: 12px; font-style: italic; color: rgba(185,171,142,.55); z-index: 3; pointer-events: none; }
 @media (max-width: 900px) {
-  header { flex-direction: column; padding: 18px 20px 40px; } .outils { align-items: flex-start; } .familles { justify-content: flex-start; }
-  nav#rayons { display: none; } aside#fiche { width: 100vw; padding: 46vh 22px 30px; background: linear-gradient(rgba(10,7,5,0), rgba(10,7,5,.95) 46vh); }
-  .marque h1 { font-size: 30px; }
+  .outils { width: 100%; align-items: stretch; gap: var(--e2); }
+  .loupe { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(216,178,92,.3); background: rgba(24,16,10,.6); color: var(--or); cursor: pointer; }
+  .loupe svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+  header.cherche .loupe { background: var(--papier); color: var(--brun); border-color: var(--papier); }
+  .recherche { display: none; margin: 0 calc(var(--e5) + var(--drt)) 0 calc(var(--e5) + var(--gch)); }
+  header.cherche .recherche { display: block; }
+  .recherche input { width: 100%; font-size: 16px; }
+  .ligne { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; padding: 2px calc(var(--e5) + var(--drt)) 2px calc(var(--e5) + var(--gch));
+    -webkit-mask: linear-gradient(90deg, transparent, #000 var(--e4), #000 calc(100% - var(--e5)), transparent); mask: linear-gradient(90deg, transparent, #000 var(--e4), #000 calc(100% - var(--e5)), transparent); }
+  .ligne::-webkit-scrollbar { display: none; }
+  .familles { flex-wrap: nowrap; justify-content: flex-start; }
+  nav#rayons { display: none; }
 }
-/* au doigt : pas de survol ni de raccourcis clavier ; des boutons plus grands */
 @media (pointer: coarse) {
-  #bulle, #fiche .touches { display: none; }
-  #fiche .actions { position: sticky; bottom: 0; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); background: #0a0705; box-shadow: 0 -18px 18px #0a0705; }
-  .familles button { padding: 8px 15px; font-size: 14px; } #fiche .actions button { padding: 14px 22px; }
-  footer { left: 20px; right: 20px; bottom: calc(14px + env(safe-area-inset-bottom)); text-align: center; }
+  .familles button { padding: 9px 16px; }
 }
 </style>
 <link rel="stylesheet" href="./etagere/chargement.css">
@@ -126,6 +70,7 @@ window.__catalogue = fetch('catalogue.json', { cache: 'no-cache' }).then(r => { 
 </script>
 <link rel="modulepreload" href="./etagere/etagere.js">
 <link rel="modulepreload" href="./etagere/langues.js">
+<link rel="modulepreload" href="./etagere/feuillet.js">
 <link rel="modulepreload" href="./node_modules/three/build/three.module.js">
 <link rel="modulepreload" href="./node_modules/three/build/three.core.js">
 <link rel="modulepreload" href="./node_modules/three/examples/jsm/postprocessing/EffectComposer.js">
@@ -151,13 +96,18 @@ window.__catalogue = fetch('catalogue.json', { cache: 'no-cache' }).then(r => { 
     <small data-t="marque">Dioramas en papier</small>
     <h1 data-t="titre">La bibliothèque</h1>
     <p id="compte">&nbsp;</p>
-    <a id="creer" href="creer.html" data-t="creer" hidden>Créer un diorama →</a>
-    <a id="coulisses" href="coulisses.html" data-t="coulisses" hidden>L’envers du décor →</a>
+    <div class="liens">
+      <a id="creer" href="creer.html" data-t="creer" hidden>Créer un diorama →</a>
+      <a id="coulisses" href="coulisses.html" data-t="coulisses" hidden>L’envers du décor →</a>
+    </div>
   </div>
   <div class="outils">
-    <div class="langues" data-langues aria-label="Langue / Language"></div>
+    <div class="haut">
+      <div class="langues" data-langues aria-label="Langue / Language"></div>
+      <button class="loupe" id="loupe" type="button" aria-expanded="false" aria-controls="cherche"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="5"/><path d="M10.5 10.5 15 15"/></svg></button>
+    </div>
     <label class="recherche"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="5"/><path d="M10.5 10.5 15 15"/></svg>
-      <input id="cherche" type="search" data-t-placeholder="chercher" placeholder="Chercher un titre, un lieu, une époque…" autocomplete="off"></label>
+      <input id="cherche" type="search" data-t-placeholder="chercher" placeholder="Chercher un titre, un lieu, une époque…" autocomplete="off" enterkeyhint="search"></label>
     <div class="ligne"><select id="langue-livres" hidden></select><div class="familles" id="familles"></div></div>
   </div>
 </header>

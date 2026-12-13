@@ -10,6 +10,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { L, t, tr, traduit, textes, nomLangue, traduirePage } from './langues.js';
+import { poignee, feuilletBas } from './feuillet.js';
 import { banc, mesure, Lampes, Flux, liberer, LEGER, TACTILE, alleger } from './socle.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -544,15 +545,16 @@ const ui = { bulle: document.getElementById('bulle'), fiche: document.getElement
   familles: document.getElementById('familles'), langueLivres: document.getElementById('langue-livres'), rayons: document.getElementById('rayons'), compte: document.getElementById('compte') };
 const view = { y: 0, ty: 0, mx: 0, my: 0, smx: 0, smy: 0, min: 0, max: 0 };
 let hovered = null, chosen = null, opening = null, filtre = { famille: 'tous', q: '', langue: 'toutes' };
-let CAMZ = 8.6;
+let CAMZ = 8.6, BAISSE = 0;   // BAISSE : en portrait, la vue vise un peu plus bas pour que le meuble remonte sous l'en-tête compact
 function fitCamera() {     // tout le meuble en largeur (avec une marge pour la navigation), un rayon et demi en hauteur
   const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), wide = innerWidth > 900, droit = camera.aspect < .8;   // droit : téléphone en portrait, le meuble au plus près
   const zW = ((IW + (droit ? .25 : .9)) / 2) / (tv * camera.aspect) / (wide ? .74 : 1), zH = (PITCH * 1.5 / 2) / tv;
   CAMZ = Math.max(zW, zH) + .4;
+  BAISSE = droit ? .09 * 2 * CAMZ * tv : 0;
   // en portrait la caméra recule bien plus loin (le meuble doit tenir en largeur) : le brouillard recule d'autant
   const recul = droit ? Math.max(0, CAMZ - 12) : 0; scene.fog.near = 14 + recul; scene.fog.far = 30 + recul;
 }
-function camTarget() { return new THREE.Vector3(view.smx * .35, view.y, 0); }
+function camTarget() { return new THREE.Vector3(view.smx * .35, view.y - BAISSE, 0); }
 function updateCamera() {
   const tg = camTarget(); camera.position.set(tg.x + view.smx * .5, tg.y + .25 + view.smy * .2, CAMZ); camera.lookAt(tg.x * .4, tg.y - .05, -.4);
 }
@@ -578,20 +580,24 @@ function showFiche(bk) {
   const d = bk.userData.b, f = ui.fiche;
   const lg = d.langue === L ? '' : `<span class="langue" lang="${esc(d.langue)}">${esc((traduit(d) ? t.texteTraduit : t.texteOriginal)(nomLangue(d.langue)))}</span>`;
   const tx = traduit(d) ? L : d.langue, tags = tr(d, 'tags');
-  f.innerHTML = `<div class="famille">${esc(FAMNOM[rayonDe(d)] || '')}${tr(d, 'date') ? ' · ' + esc(tr(d, 'date')) : ''}</div>
+  const reperes = [fmtDuree(d.duree), t.pages(d.pages), tr(d, 'lieu')].filter(Boolean);
+  f.innerHTML = `<button class="poignee" type="button" aria-label="${esc(t.deplier)}"></button>
+    <button class="fermer" type="button" aria-label="${esc(t.ranger)}" title="${esc(t.ranger)}"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13"/></svg></button>
+    <div class="defile">
+    <div class="surtitre">${esc(FAMNOM[rayonDe(d)] || '')}${tr(d, 'date') ? ' · ' + esc(tr(d, 'date')) : ''}</div>
     <div lang="${tx}"><h2>${esc(tr(d, 'titre'))}</h2><p class="sous">${esc(tr(d, 'sousTitre'))}</p></div>${lg}
+    <ul class="reperes">${reperes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
     ${d.images?.affiche ? `<figure><img src="${esc(d.images.affiche)}" alt="${esc(t.alt(tr(d, 'titre')))}"></figure>` : ''}
     <p class="resume" lang="${tx}">${esc(tr(d, 'resume'))}</p>
-    <dl>${tr(d, 'lieu') ? `<dt>${t.lieu}</dt><dd>${esc(tr(d, 'lieu'))}</dd>` : ''}<dt>${t.duree}</dt><dd>${fmtDuree(d.duree)}</dd>
-      <dt>${t.livre}</dt><dd>${t.pages(d.pages)}</dd><dt>${t.langue}</dt><dd>${esc(nomLangue(d.langue))}</dd><dt>${t.auteur}</dt><dd>${esc(d.auteur)}</dd>
-      <dt>${t.licence}</dt><dd>${esc(d.licence)}</dd><dt>${t.moteur}</dt><dd>${t.version(esc(d.moteur))}</dd></dl>
     ${tags?.length ? `<div class="tags">${tags.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
+    <dl><dt>${t.langue}</dt><dd>${esc(nomLangue(d.langue))}</dd><dt>${t.auteur}</dt><dd>${esc(d.auteur)}</dd>
+      <dt>${t.licence}</dt><dd>${esc(d.licence)}</dd><dt>${t.moteur}</dt><dd>${t.version(esc(d.moteur))}</dd></dl>
     ${d.sources?.length ? `<details><summary>${t.sources(d.sources.length)}</summary><ul>${d.sources.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
-    <div class="actions"><button id="ouvrir">${t.ouvrir}</button><button id="ranger">${t.ranger}</button></div>
-    <div class="touches">${t.touches}</div>
-    ${d.coulisses ? `<a class="vers-coulisses" href="${lienCoulisses(d)}">${t.voirCoulisses}</a>` : ''}`;
-  f.classList.add('visible'); f.scrollTop = 0;
-  f.querySelector('#ouvrir').onclick = () => openBook(bk); f.querySelector('#ranger').onclick = () => choose(null);
+    ${d.coulisses ? `<a class="vers-coulisses" href="${lienCoulisses(d)}">${t.voirCoulisses}</a>` : ''}
+    </div>
+    <div class="actions"><button id="ouvrir" class="principal" type="button"><svg viewBox="0 0 20 20"><path d="M10 5.5C8 4 5.5 3.6 2.5 4v11c3-.4 5.5 0 7.5 1.5 2-1.5 4.5-1.9 7.5-1.5V4c-3-.4-5.5 0-7.5 1.5zM10 5.5v11"/></svg>${t.ouvrir}</button><span class="touches">${t.touches}</span></div>`;
+  f.classList.remove('deplie'); f.classList.add('visible');
+  f.querySelector('#ouvrir').onclick = () => openBook(bk); f.querySelector('.fermer').onclick = () => choose(null);
 }
 function choose(bk) {
   if (opening) return;
@@ -608,10 +614,11 @@ function openBook(bk) {
 // pose de présentation : le livre tenu devant la caméra, couverture face à nous, dos en haut
 const qPresent = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2));
 function presentPos() {
-  const d = 4.3 * Math.max(1, .75 / camera.aspect), vh = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), vw = vh * camera.aspect, wide = innerWidth > 900;
+  const d = 4.3 * Math.max(1, .75 / camera.aspect), vh = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), vw = vh * camera.aspect;
+  const bas = feuilletBas(), cote = !bas && innerWidth > 560;   // la fiche à droite : le livre à gauche ; la fiche en bas : le livre au-dessus
   const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
   const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize(), up = new THREE.Vector3().crossVectors(right, fwd);
-  return camera.position.clone().addScaledVector(fwd, d).addScaledVector(right, wide ? -vw * .2 : 0).addScaledVector(up, wide ? -.05 : vh * .2);
+  return camera.position.clone().addScaledVector(fwd, d).addScaledVector(right, cote ? -vw * (innerWidth > 900 ? .2 : .24) : 0).addScaledVector(up, bas ? vh * .27 : -.05);
 }
 
 // ---------------------------------------------------------------- interface
@@ -631,8 +638,14 @@ function buildUI(cat) {
   ui.rayons.innerHTML = fams.map((f, i) => `<button data-i="${i}">${f.nom}<span>${t.livres(f.n)}${f.k > 1 ? ' · ' + t.nRayons(f.k) : ''}</span></button>`).join('');
   ui.rayons.onclick = e => { const b = e.target.closest('button'); if (b) view.ty = fams[+b.dataset.i].y; };
   navFams = fams;
+  const entete = document.querySelector('header'), loupe = document.getElementById('loupe');
+  loupe.setAttribute('aria-label', t.chercher);
+  loupe.onclick = () => { const o = !entete.classList.contains('cherche') || !!filtre.q; entete.classList.toggle('cherche', o); loupe.setAttribute('aria-expanded', o);
+    if (o) ui.cherche.focus(); };
+  ui.cherche.addEventListener('blur', () => { if (!filtre.q) { entete.classList.remove('cherche'); loupe.setAttribute('aria-expanded', false); } });
   ui.cherche.oninput = () => { filtre.q = ui.cherche.value; const first = books.find(matches); if (first && filtre.q) view.ty = rayons[first.userData.rayon].y; };
 }
+poignee(ui.fiche, () => choose(null));
 // au doigt : glisser verticalement fait défiler les rayons (un rayon pour ~ un tiers d'écran) ; un glissé n'est pas un choix
 const glisse = { id: null, y0: 0, ty0: 0, bouge: false };
 cvs.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || chosen || opening) return; Object.assign(glisse, { id: e.pointerId, y0: e.clientY, ty0: view.ty, bouge: false }); });
