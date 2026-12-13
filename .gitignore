@@ -4,10 +4,6 @@ node_modules/
 # rendus de relecture, régénérables avec ./diorama stills|sheet
 frames/
 catalogue.json
-# les dioramas de chacun ne sont pas versionnés par l'atelier (ils se publient) ; seuls les exemples le sont
+# les dioramas de chacun ne sont pas versionnés par l'atelier : ils se publient dans la bibliothèque
 dioramas/*
-!dioramas/apollo-11/
-!dioramas/expo-1889/
-!dioramas/montgolfiere-1783/
-!dioramas/mur-berlin-1989/
-!dioramas/essai-trois-pages/
+!dioramas/LISEZMOI.md

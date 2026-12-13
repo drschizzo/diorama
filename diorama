@@ -15,7 +15,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 cmd=${1:-serve}; [ $# -gt 0 ] && shift
 case "$cmd" in
-  liste|list) ls "$here/dioramas"; exit 0 ;;
+  liste|list) for d in "$here"/dioramas/*/; do [ -d "$d" ] && basename "$d"; done; exit 0 ;;
   nouveau|new)
     [ -n "$1" ] || { echo "usage : ./diorama nouveau <nom>"; exit 1; }
     [ -e "$here/dioramas/$1" ] && { echo "dioramas/$1 existe déjà"; exit 1; }

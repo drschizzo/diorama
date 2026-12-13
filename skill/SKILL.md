@@ -44,13 +44,13 @@ Tout vit dans un seul projet, `~/Documents/Dev/Claude/diorama/` (noté `<projet>
   moteur/catalogue.mjs    lit et valide les fiches, construit le catalogue
   index.html, etagere/    la bibliothèque : page d'entrée qui range tous les dioramas comme des livres
   schema/                 diorama.schema.json, le format des fiches
-  dioramas/<nom>/         un diorama = index.html + scene.js + diorama.json (fiche) + apercu/ + frames/
+  dioramas/<nom>/         un diorama = scene.js + diorama.json (fiche) + index.html (généré) + apercu/ + frames/ ; non versionné par l'atelier
   skill/                  cette skill (SKILL.md, references/, template/)
   reference/paper-world/  la référence de qualité
   node_modules/           three + puppeteer-core, installés une fois à la racine
 ```
 
-La référence de qualité est `<projet>/reference/paper-world/` : son film `paper_world_4k60_share.mp4` et son `main.js`. Le moteur en reprend les techniques. Les dioramas déjà faits (`./diorama liste`) sont aussi de bons modèles de `scene.js`.
+La référence de qualité est `<projet>/reference/paper-world/` : son film `paper_world_4k60_share.mp4` et son `main.js`. Le moteur en reprend les techniques. Les dioramas déjà publiés sont de bons modèles de `scene.js` : leur code complet est dans la bibliothèque, https://github.com/drschizzo/bibliotheque-dioramas/tree/main/dioramas (et `./diorama liste` montre ceux de ce poste).js`.
 
 ## Niveau de détail exigé
 
@@ -130,7 +130,7 @@ Chaque diorama a une fiche (format : `<projet>/schema/diorama.schema.json`). C'e
 ### 4. Construire la scène
 
 Lis `references/direction-artistique.md` avant de commencer. Ordre conseillé, avec une planche contact entre chaque étape :
-1. `popupBook({ title, subtitle, cloth, gold, ground, emblem, frontispiece, fin })` (et, pour plusieurs pages, `timeline({ pages })` avant, puis `const P = page(n, {...})` avant le contenu de chaque page : voir `references/api-moteur.md`, « Plusieurs doubles pages », et l'exemple `dioramas/essai-trois-pages/`), puis `groundPiece` (contour du sol collé sur la page et sa deuxième couche). Le monde doit tenir dans la page : x ∈ [−6,2 ; 6,2], z ∈ [−4,6 ; 4,4], la reliure est en z = −4,6.
+1. `popupBook({ title, subtitle, cloth, gold, ground, emblem, frontispiece, fin })` (et, pour plusieurs pages, `timeline({ pages })` avant, puis `const P = page(n, {...})` avant le contenu de chaque page : voir `references/api-moteur.md`, « Plusieurs doubles pages », et l'exemple `essai-trois-pages` de la bibliothèque, https://github.com/drschizzo/bibliotheque-dioramas/tree/main/dioramas/essai-trois-pages), puis `groundPiece` (contour du sol collé sur la page et sa deuxième couche). Le monde doit tenir dans la page : x ∈ [−6,2 ; 6,2], z ∈ [−4,6 ; 4,4], la reliure est en z = −4,6.
 2. Relief et eau : `contourHill`, `foldedPeak`, `ribbon` (rivière, mer, route).
 3. `skyTheatre` : ciel imprimé sur la page debout, lointains en cartes qui se dressent, soleil ou lune dans une fente, nuages sur languettes.
 4. Architecture : `foldHouse` pour le bâti courant ; pour un monument (pyramide, tour, cathédrale, navire, machine), construis un **patron sur mesure** avec `makeHinge` + `flatPiece` / `cardPiece`, qui se plie à l'écran.

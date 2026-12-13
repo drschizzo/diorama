@@ -18,7 +18,7 @@ moteur/catalogue.mjs    lit et valide les fiches diorama.json, construit le cata
 index.html, etagere/    la bibliothèque : page d'entrée en Three.js
 schema/                 diorama.schema.json, le format des fiches
 moteur/montage.sh       planche d'un dossier de PNG (ffmpeg)
-dioramas/<nom>/         index.html + scene.js + diorama.json + apercu/ + frames/
+dioramas/<nom>/         tes dioramas (non versionnés) : scene.js + diorama.json + index.html généré + apercu/ + frames/
 skill/                  skill Claude « diorama » (lien : ~/.claude/skills/diorama)
 reference/paper-world/  la référence de qualité (film 4K + main.js)
 ```
@@ -61,13 +61,12 @@ Les chemins `--out` sont relatifs au dossier du diorama.
 
 ## Dioramas
 
-| dossier | sujet |
-|---|---|
-| `apollo-11` | Premier pas sur la Lune, 21 juillet 1969 |
-| `expo-1889` | Exposition universelle de Paris, 1889 (moteur 0.9.0) |
-| `montgolfiere-1783` | La montgolfière de Versailles, 19 septembre 1783 |
-| `mur-berlin-1989` | La chute du mur de Berlin, 9-10 novembre 1989 |
-| `essai-trois-pages` | essai technique : un livre en trois doubles pages (village, forêt, lac) |
+`dioramas/` est l'espace de travail de chacun : il n'est pas versionné ici. Les dioramas terminés sont publiés dans la
+bibliothèque commune, où leur code complet sert d'exemple :
+[bibliotheque-dioramas/dioramas](https://github.com/drschizzo/bibliotheque-dioramas/tree/main/dioramas)
+(Premier pas sur la Lune, Exposition universelle de 1889 sur le moteur 0.9.0, la Montgolfière de Versailles,
+la chute du mur de Berlin, et `essai-trois-pages`, un livre en trois doubles pages). Site :
+https://drschizzo.github.io/bibliotheque-dioramas/
 
 ## Publier
 
@@ -75,7 +74,7 @@ La bibliothèque commune est un projet à part, [bibliotheque-dioramas](https://
 
 Ce qui part : `diorama.json`, `scene.js`, `briques.js` (les briques propres à ce diorama) et `apercu/`. La bibliothèque régénère le lecteur, l'ouvre dans une iframe isolée avec une politique de sécurité stricte, et sert les moteurs figés et three.
 
-Les dioramas que tu crées dans `dioramas/` ne sont pas versionnés par l'atelier (seuls les exemples le sont) : publie-les, ou versionne-les de ton côté.
+Les dioramas que tu crées dans `dioramas/` ne sont pas versionnés par l'atelier : publie-les, ou versionne-les de ton côté.
 
 ## Langues
 
