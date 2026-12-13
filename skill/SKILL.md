@@ -113,6 +113,8 @@ Rassemble ce qui rend la scène juste. Fais une vraie recherche web (pas seuleme
 cd <projet> && ./diorama nouveau <nom>     # ex. titanic-1912, mont-saint-michel, petit-chaperon-rouge
 ```
 
+Avant de créer quoi que ce soit, `./diorama nouveau` vérifie que l'atelier est à jour avec GitHub (moteur, skill, règles de publication). S'il est en retard, il **refuse** et dit ce qui manque (par exemple un moteur plus récent). Montre ce message à l'utilisateur et propose-lui de mettre l'atelier à jour (`git pull` dans le dossier de l'atelier : ses dioramas ne sont pas touchés) ; ne le fais qu'avec son accord, puis relance `./diorama nouveau <nom>` et **recharge cette skill** (elle a pu changer). S'il préfère garder sa version : `./diorama nouveau <nom> --sans-maj`. Sans connexion, la vérification est sautée. `./diorama a-jour` fait la même vérification seule.
+
 Cela crée `dioramas/<nom>/` avec `scene.js` (l'exemple des frères Wright, à remplacer entièrement), `diorama.json` (la fiche, sur la version courante du moteur) et `index.html` (le lecteur, généré depuis la fiche : ne le modifie pas, relance `./diorama lecteur <nom>` si tu changes la fiche), et installe les dépendances à la racine si besoin. `scene.js` importe le moteur par `from 'diorama'`. Lis `references/api-moteur.md` et garde l'exemple sous les yeux comme modèle avant de le réécrire.
 
 ### La fiche `diorama.json`

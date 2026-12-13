@@ -1,7 +1,8 @@
 #!/bin/sh
 # Raccourci : ./diorama <commande> [nom] [options]
 #   ./diorama liste                     → dioramas du projet
-#   ./diorama nouveau <nom>             → crée dioramas/<nom>/ depuis skill/template
+#   ./diorama a-jour                    → l'atelier est-il à jour avec GitHub ? (moteur, skill, règles ; ne modifie rien)
+#   ./diorama nouveau <nom> [--sans-maj] → crée dioramas/<nom>/ depuis skill/template (refuse si l'atelier est en retard)
 #   ./diorama serve [nom]               → l'étagère (tous les livres), ou le lecteur d'un diorama
 #   ./diorama vignettes [nom]           → aperçus pour l'étagère (couverture, affiche) ; sans nom : tous les dioramas
 #   ./diorama coulisses <nom>           → exporte les pièces balisées (userData.coulisses) pour « L’envers du décor »
@@ -17,9 +18,27 @@ here=$(cd "$(dirname "$0")" && pwd)
 cmd=${1:-serve}; [ $# -gt 0 ] && shift
 case "$cmd" in
   liste|list) for d in "$here"/dioramas/*/; do [ -d "$d" ] && basename "$d"; done; exit 0 ;;
+  a-jour|maj)
+    # l'atelier est-il à jour avec GitHub ? Consulte origin sans toucher aux fichiers ; 0 = à jour (ou pas vérifiable), 2 = en retard
+    git -C "$here" rev-parse --git-dir >/dev/null 2>&1 || { echo "· atelier hors git : mise à jour non vérifiée"; exit 0; }
+    GIT_TERMINAL_PROMPT=0 git -C "$here" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=8 fetch --quiet origin 2>/dev/null \
+      || { echo "· GitHub injoignable : mise à jour non vérifiée"; exit 0; }
+    amont=$(git -C "$here" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) || amont=origin/main
+    retard=$(git -C "$here" rev-list --count "HEAD..$amont" 2>/dev/null || echo 0)
+    [ "$retard" -gt 0 ] || { echo "✔ atelier à jour"; exit 0; }
+    courant() { node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).courante)}catch{console.log('?')}})"; }
+    ici=$(courant < "$here/moteur/versions/registre.json"); la=$(git -C "$here" show "$amont:moteur/versions/registre.json" 2>/dev/null | courant)
+    echo "⚠ l'atelier a $retard mise(s) à jour de retard sur GitHub ($amont)."
+    [ "$ici" != "$la" ] && echo "  moteur : $ici ici, $la sur GitHub — un nouveau diorama partirait sur un moteur ancien."
+    echo "  Pour mettre à jour : git -C \"$here\" pull   (tes dioramas, dans dioramas/, ne sont pas touchés)"
+    exit 2 ;;
   nouveau|new)
-    [ -n "$1" ] || { echo "usage : ./diorama nouveau <nom>"; exit 1; }
+    [ -n "$1" ] || { echo "usage : ./diorama nouveau <nom> [--sans-maj]"; exit 1; }
     [ -e "$here/dioramas/$1" ] && { echo "dioramas/$1 existe déjà"; exit 1; }
+    # avant de créer : l'atelier (moteur, skill, règles) doit être celui de GitHub ; --sans-maj pour passer outre
+    if [ "$2" != "--sans-maj" ]; then
+      "$here/diorama" a-jour || { echo "✘ dioramas/$1 non créé : mets l'atelier à jour, ou relance avec --sans-maj pour garder cette version"; exit 2; }
+    fi
     cp -R "$here/skill/template" "$here/dioramas/$1"; mkdir -p "$here/dioramas/$1/frames"
     [ -d "$here/node_modules" ] || (cd "$here" && npm install)
     auteur=$(git -C "$here" config user.name 2>/dev/null || echo auteur)
