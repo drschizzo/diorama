@@ -115,7 +115,8 @@ function makePaperTextures() {
     const mx = (x0 + x1) / 2 - Math.sin(ang) * bend, my = (y0 + y1) / 2 + Math.cos(ang) * bend;
     cx.strokeStyle = rnd() < .55 ? `rgba(255,255,255,${.05 + rnd() * .12})` : `rgba(0,0,0,${.04 + rnd() * .09})`;
     cx.lineWidth = .5 + rnd() * 1.3;
-    for (let ox = -S; ox <= S; ox += S) for (let oy = -S; oy <= S; oy += S) { cx.beginPath(); cx.moveTo(x0 + ox, y0 + oy); cx.quadraticCurveTo(mx + ox, my + oy, x1 + ox, y1 + oy); cx.stroke(); }
+    const bx0 = Math.min(x0, x1, mx) - 2, bx1 = Math.max(x0, x1, mx) + 2, by0 = Math.min(y0, y1, my) - 2, by1 = Math.max(y0, y1, my) + 2;
+    for (let ox = -S; ox <= S; ox += S) for (let oy = -S; oy <= S; oy += S) { if (bx1 + ox < 0 || bx0 + ox > S || by1 + oy < 0 || by0 + oy > S) continue; cx.beginPath(); cx.moveTo(x0 + ox, y0 + oy); cx.quadraticCurveTo(mx + ox, my + oy, x1 + ox, y1 + oy); cx.stroke(); }
   }
   const fd = cx.getImageData(0, 0, S, S).data;
   for (let i = 0; i < S * S; i++) h[i] += (fd[i * 4] - 128) / 128 * .55 + (rnd() - .5) * .05;
@@ -190,7 +191,7 @@ export function bake(root, { skip = [] } = {}) {
         if (mats.every(m => m.userData.paper)) {
           const g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone(), n = g.attributes.position.count, col = new Float32Array(n * 3);
           const grs = g.groups.length ? g.groups : [{ start: 0, count: n, materialIndex: 0 }];
-          for (const gr of grs) { const cc = (mats[gr.materialIndex || 0] || mats[0]).color; for (let i = gr.start; i < Math.min(n, gr.start + gr.count); i++) col.set([cc.r, cc.g, cc.b], i * 3); }
+          for (const gr of grs) { const cc = (mats[gr.materialIndex || 0] || mats[0]).color; for (let i = gr.start; i < Math.min(n, gr.start + gr.count); i++) { col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b; } }
           for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
           if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
           g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.clearGroups();
@@ -203,7 +204,9 @@ export function bake(root, { skip = [] } = {}) {
   };
   walk(root);
   if (geos.length < 2) return null;
-  drop.forEach(o => o.parent.remove(o));
+  // retrait groupé par parent (remove() un par un recherche et décale le tableau des enfants à chaque fois)
+  const parents = new Map(); for (const o of drop) { const p = o.parent; (parents.get(p) || parents.set(p, new Set()).get(p)).add(o); }
+  for (const [p, out] of parents) { const keep = p.children.filter(c => !out.has(c)); p.children.length = 0; for (const c of keep) p.children.push(c); for (const o of out) { o.parent = null; o.dispatchEvent({ type: 'removed' }); p.dispatchEvent({ type: 'childremoved', child: o }); } }
   const m = new THREE.Mesh(mergeGeometries(geos), BAKED); m.castShadow = m.receiveShadow = true; root.add(m);
   return m;
 }
@@ -257,22 +260,27 @@ export function handCut(shape, { amp = CUT.amp, torn = false, segs = 18 } = {}) 
 }
 // normales de la tranche lissées entre facettes voisines (< 50°) : une courbe découpée reste une courbe, pas un polygone
 const _sides = new Map();
+// (chemin chaud : appelée pour chaque pièce. Sommets repérés au 1/100 000 près par une clé entière, calculée une fois)
+const _q = v => { const r = Math.round(v * 1e5); return r === 0 ? 0 : r; };
 function smoothSides(g) {
-  const pos = g.attributes.position, nor = g.attributes.normal, side = new Set();
-  for (const gr of g.groups) if (gr.materialIndex === 1) for (let i = gr.start; i < gr.start + gr.count; i++) side.add(i);
-  const key = i => `${pos.getX(i).toFixed(5)},${pos.getY(i).toFixed(5)},${pos.getZ(i).toFixed(5)}`;
-  const fn = [], va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(); _sides.clear();
-  for (let i = 0; i < pos.count; i += 3) {
-    if (!side.has(i)) continue;
-    va.fromBufferAttribute(pos, i); vb.fromBufferAttribute(pos, i + 1); vc.fromBufferAttribute(pos, i + 2);
-    const f = vb.clone().sub(va).cross(vc.clone().sub(va)); if (f.lengthSq() < 1e-14) continue; f.normalize();
-    for (let k = 0; k < 3; k++) { fn[i + k] = f; const kk = key(i + k); if (!_sides.has(kk)) _sides.set(kk, []); _sides.get(kk).push(f); }
+  const pos = g.attributes.position, nor = g.attributes.normal, P = pos.array, n = pos.count, side = new Uint8Array(n);
+  for (const gr of g.groups) if (gr.materialIndex === 1) side.fill(1, gr.start, Math.min(n, gr.start + gr.count));
+  const fn = new Array(n), keys = new Array(n); _sides.clear();
+  for (let i = 0; i < n; i += 3) {
+    if (!side[i]) continue;
+    const a = 3 * i, ux = P[a + 3] - P[a], uy = P[a + 4] - P[a + 1], uz = P[a + 5] - P[a + 2], wx = P[a + 6] - P[a], wy = P[a + 7] - P[a + 1], wz = P[a + 8] - P[a + 2];
+    const f = new THREE.Vector3(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx); if (f.lengthSq() < 1e-14) continue; f.normalize();
+    for (let k = 0; k < 3; k++) {
+      const j = i + k, b = 3 * j, k1 = (_q(P[b]) + 8388608) * 16777216 + _q(P[b + 1]) + 8388608, k2 = _q(P[b + 2]); fn[j] = f;
+      let m = _sides.get(k1); if (!m) _sides.set(k1, m = new Map());
+      let l = m.get(k2); if (!l) m.set(k2, l = []); l.push(f); keys[j] = l;
+    }
   }
-  const acc = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    const f = fn[i]; if (!f) continue; acc.set(0, 0, 0);
-    for (const o of _sides.get(key(i))) if (o.dot(f) > .64) acc.add(o);
-    acc.normalize(); nor.setXYZ(i, acc.x, acc.y, acc.z);
+  const N = nor.array;
+  for (let i = 0; i < n; i++) {
+    const f = fn[i]; if (!f) continue; let x = 0, y = 0, z = 0;
+    for (const o of keys[i]) if (o.x * f.x + o.y * f.y + o.z * f.z > .64) { x += o.x; y += o.y; z += o.z; }
+    const L = Math.hypot(x, y, z) || 1; N[3 * i] = x / L; N[3 * i + 1] = y / L; N[3 * i + 2] = z / L;
   }
   nor.needsUpdate = true;
 }
@@ -770,9 +778,19 @@ function insidePoly(x, z, pts) {
   return inside;
 }
 // hauteur du sol en (x, z) : sommet de la couche de colline la plus haute
+// boîte englobante de chaque couche, recalculée si son contour change : on ne teste le polygone que si (x, z) y tombe
+function inBox(h, x, z) {
+  let b = h._bb;
+  if (!b || b.pts !== h.pts || b.n !== h.pts.length) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [px, pz] of h.pts) { if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz; }
+    b = h._bb = { pts: h.pts, n: h.pts.length, x0, x1, z0, z1 };
+  }
+  return x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
+}
 export function groundAt(x, z) {
   let y = G;
-  for (const h of hillLayers) if (h.top > y && insidePoly(x, z, h.pts)) y = h.top;
+  for (const h of hillLayers) if (h.top > y && inBox(h, x, z) && insidePoly(x, z, h.pts)) y = h.top;
   return y;
 }
 // montagne / pyramide / tente : patron en étoile qui tombe comme une fleur de papier et se referme en atterrissant

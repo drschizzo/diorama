@@ -2,13 +2,13 @@
   "courante": "1.0.0",
   "versions": {
     "0.9.0": {
-      "sha256": "6df239abf64b0139b10ea9f990560b6e4e5a9053ac9902bce2dd2c70b1775378",
+      "sha256": "966ba70d1da6b813938cc795b069e91d6a76b7e2a8e3a335fe777cdcc439999b",
       "date": "2026-12-13",
       "note": "moteur de l’Exposition universelle, avant le découpage en plans et le ralenti",
       "three": "0.187.0"
     },
     "1.0.0": {
-      "sha256": "caa4e99204e9f2363685bf885facd489f23ff0f01c287fb97a86eb7f09114ae8",
+      "sha256": "fd366951766fca7cf90311d7e7b1cac082556cc4b79387a0e0216aeeded9a27d",
       "date": "2026-12-13",
       "note": "moteur commun : livres en plusieurs pages, fiche, export de la couverture",
       "three": "0.187.0"
