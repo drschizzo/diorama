@@ -1,8 +1,8 @@
-# Catalogue d'événements
+# Catalogue de sujets
 
-Chaque entrée : **lieu, date** — ce que montre la maquette · *Action :* ce qui se joue pendant la fenêtre de l'événement · micro-événements.
-La remise à zéro est automatique (la page se relève, presse le décor, l'épilogue apparaît et le livre se referme) : l'action peut finir n'importe où sur la page, pourvu que tout soit posé. Prévois pour chaque événement un épilogue : ce qui s'est passé juste après (un chiffre, un destin, un objet conservé dans un musée).
-Choisis 4 options variées à proposer ; l'utilisateur peut toujours en proposer un autre.
+Trois familles : **événements**, **lieux emblématiques**, **fictions**. Chaque entrée : **sujet, lieu ou moment** — ce que montre la maquette · *Action / Cycle / Récit :* ce qui se joue entre `build` et `press` · micro-événements.
+La remise à zéro est automatique (la page se relève, presse le décor, la page de fin apparaît et le livre se referme) : l'action peut finir n'importe où sur la page, pourvu que tout soit posé. Prévois pour chaque sujet sa page de fin : « Épilogue » (événement), « Le saviez-vous ? » (lieu), « Fin » (fiction).
+Choisis 4 options variées à proposer (en général au moins une par famille) ; l'utilisateur peut toujours en proposer une autre.
 
 ## Traduire un objet en papier
 
@@ -17,7 +17,14 @@ Choisis 4 options variées à proposer ; l'utilisateur peut toujours en proposer
 | mer, rivière, route, voie ferrée | `ribbon` (rouleau visible pendant le déroulé) |
 | fumée, poussière, nuage d'explosion | `paperSmoke`, disques de papier plus gros et plus nombreux |
 | feu | flammes en cartes `zigzag` orange et jaune empilées, `glowMat`, oscillation saccadée |
-| neige, cendres, confettis | petits `flatPiece` qui tombent en boucle (`cyc`) |
+| neige, cendres, confettis, pétales | petits `flatPiece` qui tombent en boucle (`cyc`) |
+| marée, crue, lac qui monte | `ribbon` ou nappe `tornPiece` bleue qui glisse et monte par couches ; écume en liseré déchiré |
+| jour → nuit, saisons | `look(t)` (lumière, ciel, `glow` des fenêtres) ; feuillages qui changent de couleur par cartes superposées qui se rabattent |
+| créature (dragon, géant, loup, baleine) | pantin articulé à attaches parisiennes, comme `puppet` / `barnAnimal` : corps en cartes, écailles ou plumes en `cardPiece` superposées, ailes en `curvedCard` |
+| magie, lumière surnaturelle | `glowMat`, étincelles en petites cartes dorées (`foilMat`), fumée colorée `paperSmoke` |
+| intérieur (salle, atelier, grotte) | maquette en coupe : trois murs à charnières, plafond absent ou ajouré, lumière par les fenêtres |
+
+# Événements
 
 ## Techniques et inventions
 
@@ -58,6 +65,36 @@ Choisis 4 options variées à proposer ; l'utilisateur peut toujours en proposer
 23. **Pose du dernier rivet du premier chemin de fer transcontinental** — Promontory Summit, 10 mai 1869. *Action :* deux locomotives avancent nez à nez, le clou d'or est posé, elles reculent pour la photo suivante. · Télégraphiste, photographe sous son drap noir, chevaux, sifflets de vapeur.
 24. **Premier pas sur la Lune** — mer de la Tranquillité, 21 juillet 1969. *Action :* Armstrong descend l'échelle, pose le pied, plante le drapeau avec Aldrin, ils remontent ; la Terre tourne lentement dans le ciel (1 tour = la boucle). · Traces de pas, sismomètre, caméra télé, poussière qui retombe en paraboles.
 
-## Pour un événement proposé par l'utilisateur
+# Lieux emblématiques
 
-Remplis la même fiche avant de coder : lieu, date et heure, ce que montre la maquette (un seul instant fort), comment se referme la boucle, 4 à 8 micro-événements, tonalité. Si l'événement est très étendu, réduis-le à un lieu et un moment.
+Pas d'événement unique : un **cycle** anime le lieu (marée, heure, saison, une journée de travail), avec un moment fort au milieu. Choisis une époque et tiens-t'y.
+
+25. **Le Mont-Saint-Michel à marée montante** — baie, XVᵉ siècle ou aujourd'hui. Rocher en couches, abbaye pliée étage par étage, remparts crénelés, grève en papier déchiré. *Cycle :* la mer remonte la baie en nappes successives, les pèlerins pressent le pas, le mont devient île au coucher du soleil. · Moutons de prés salés, pêcheur à pied, mouettes, cloches, lanternes qui s'allument.
+26. **Kyoto, le temple Kiyomizu-dera au printemps** — terrasse sur pilotis, cerisiers. *Cycle :* la journée du matin au soir, les pétales tombent, lanternes allumées à la nuit. · Moine qui balaie, chat sur une balustrade, cortège en kimono, corbeaux.
+27. **Un phare breton dans la tempête** — Ar-Men ou Kéréon, nuit d'hiver. *Cycle :* vagues qui battent le rocher, le faisceau tourne, un caboteur passe au large et s'éloigne. · Gardien qui monte l'escalier, goélands, écume, linge qui claque.
+28. **Venise, le Grand Canal au carnaval** — XVIIIᵉ siècle, façades à arcades. *Cycle :* gondoles qui se croisent, cortège masqué sur le pont du Rialto, feu d'artifice. · Chat sur une bitte d'amarrage, marchand de masques, pigeons, linge entre deux fenêtres.
+29. **Les pyramides de Gizeh et le Sphinx au lever du soleil** — aujourd'hui ou dans l'Antiquité. *Cycle :* lever du soleil, caravane qui passe, ombres qui tournent. · Chameaux, fennec, vol d'ibis, vent de sable.
+30. **Machu Picchu dans les nuages** — XVᵉ siècle. Terrasses en couches, murs de pierre ajustés. *Cycle :* les nuages montent puis se déchirent, lamas sur les terrasses, une procession vers l'Intihuatana. · Condor, porteurs, maïs qui sèche, lama qui broute une fleur.
+31. **Une rue de Montmartre en 1900** — moulin, escaliers, réverbères. *Cycle :* de l'après-midi au soir, le moulin tourne, le cabaret s'allume, un peintre plie son chevalet. · Chat noir, livreur à vélo, marchande de violettes, pigeons.
+32. **La Grande Muraille en automne** — Mutianyu, tours de guet sur les crêtes. *Cycle :* les feuillages virent au rouge, une patrouille relève la garde, un signal de fumée court de tour en tour. · Chèvres, cerfs-volants, porteur de thé.
+33. **Le port de Honfleur** — maisons à pans de bois, bassin. *Cycle :* marée basse → haute, les bateaux se redressent et sortent. · Marchande de crevettes, peintre au chevalet, mouettes, chien sur un quai.
+34. **Un village de montagne suisse et son train à crémaillère** — chalets, alpages, glacier. *Cycle :* le train monte puis redescend, la traite du soir, les vaches redescendent. · Cloches de vaches, marmotte, edelweiss, fromager.
+
+# Fictions
+
+Contes, mythes, légendes, œuvres du domaine public et scènes originales. Une seule scène lisible sans paroles, en trois temps (situation, péripétie, chute). Pas d'univers reconnaissable d'une œuvre récente protégée : propose une scène originale « dans l'esprit de ».
+
+35. **Le Petit Chaperon rouge** (Perrault, 1697 ; Grimm, 1812) — forêt en couches, chaumière de la grand-mère. *Récit :* le chaperon traverse la forêt, le loup la devance par un raccourci, se glisse dans le lit ; la porte s'ouvre (le chasseur des Grimm, ou la morale de Perrault en page de fin). · Écureuil, champignons, panier de galette, oiseaux qui s'envolent.
+36. **Le Chat botté** (Perrault, 1697) — campagne, moulin, château de l'ogre. *Récit :* le chat chausse ses bottes, attrape un lapin pour le roi, fait croire que les champs sont au marquis de Carabas, l'ogre se change en souris… · Moissonneurs qui saluent, carrosse du roi, rivière où le meunier « se noie ».
+37. **Jason et la Toison d'or** (mythe grec) — Colchide, le dragon qui garde la toison dans un chêne. *Récit :* l'Argo accoste, Médée endort le dragon, Jason décroche la toison, l'Argo repart. · Bœufs de bronze, rameurs, chouette d'Athéna.
+38. **Vingt mille lieues sous les mers** (Verne, 1870) — maquette en coupe de la mer. *Récit :* le Nautilus glisse entre les coraux, les plongeurs marchent au fond, un calmar géant approche, le Nautilus s'éloigne. · Poissons en origami, épave, bulles, méduses.
+39. **Alice et le thé chez le Chapelier** (Carroll, 1865 ; illustrations de Tenniel) — longue table sous un arbre. *Récit :* Alice arrive, les convives changent de place, le Loir finit dans la théière. · Lapin pressé avec sa montre, chat qui disparaît par morceaux, cartes-jardiniers qui repeignent les roses.
+40. **La Belle au bois dormant** (Perrault) — château pris par les ronces. *Récit :* les ronces s'écartent devant le prince, tout le château dort (cuisinier, chiens, pigeons), il entre, tout se réveille en même temps. · Fumée qui reprend dans la cheminée, mouche qui repart, flamme qui se rallume.
+41. **Sinbad et l'île-baleine** (Mille et Une Nuits) — mer, navire. *Récit :* les marins accostent sur une île, allument un feu, l'île se réveille : c'est une baleine. · Palmiers, marmite, oiseau Rokh au loin.
+42. **Le joueur de flûte de Hamelin** (légende, Grimm) — ville médiévale à colombages. *Récit :* les rats envahissent les rues, le joueur de flûte les entraîne vers la rivière. Ton de conte, pas d'horreur : la page de fin raconte la suite. · Chats impuissants, bourgmestre sur son balcon, fromages.
+43. **Le roi Arthur et l'épée dans le rocher** — cour d'église, tournoi en arrière-plan. *Récit :* les chevaliers échouent un à un, l'écuyer Arthur tire l'épée, tout le monde s'agenouille. · Bannières, chevaux, marchand de tourtes, chien qui vole un gant.
+44. **Scène originale : la ville-lanterne sur le dos d'une tortue géante** — exemple de fiction inventée. *Récit :* la tortue se réveille et avance, les lanternes s'allument une à une, elle s'arrête au bord d'une mer de nuages. · Marchands de lanternes, poissons volants, enfant au bord du toit.
+
+# Pour un sujet proposé par l'utilisateur
+
+Range-le dans une famille et remplis la même fiche avant de coder : sujet, lieu, moment (date et heure, époque ou monde inventé), ce que montre la maquette (un instant fort, un cycle ou une scène en trois temps), 4 à 8 micro-événements, tonalité, page de fin. Si le sujet est trop étendu, réduis-le à un lieu et un moment.

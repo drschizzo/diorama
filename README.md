@@ -1,6 +1,8 @@
-# Dioramas historiques en papier
+# Dioramas en papier
 
-Mini-dioramas animés en boucle, construits en papier procédural avec Three.js : un livre animé s'ouvre, le monde se lève du pli, l'événement s'y joue, puis le livre se referme.
+Mini-dioramas animés en boucle, construits en papier procédural avec Three.js : un livre animé s'ouvre, le monde se lève du pli, la scène s'y joue, puis le livre se referme.
+
+Trois familles de sujets : **événements** historiques, **lieux** emblématiques (animés par un cycle : marée, heure, saison) et **fictions** (contes, mythes, domaine public, scènes originales).
 
 ```
 diorama                 raccourci : ./diorama <commande> [nom] [options]
@@ -8,7 +10,7 @@ moteur/engine.js        moteur papier commun
 moteur/capture.mjs      serveur + galerie, rendu et contrôles (Chrome headless via puppeteer-core)
 moteur/montage.sh       planche d'un dossier de PNG (ffmpeg)
 dioramas/<nom>/         index.html + scene.js + frames/
-skill/                  skill Claude « diorama-historique » (lien : ~/.claude/skills/diorama-historique)
+skill/                  skill Claude « diorama » (lien : ~/.claude/skills/diorama)
 reference/paper-world/  la référence de qualité (film 4K + main.js)
 ```
 

@@ -1,8 +1,8 @@
 {
-  "name": "diorama-historique",
+  "name": "diorama",
   "private": true,
   "type": "module",
-  "description": "Dioramas historiques en papier procédural (Three.js) : moteur commun, skill Claude et dioramas réalisés.",
+  "description": "Dioramas en papier procédural (Three.js) : événements, lieux et fictions — moteur commun, skill Claude et dioramas réalisés.",
   "scripts": {
     "serve": "./diorama serve"
   },

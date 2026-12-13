@@ -1,17 +1,29 @@
 ---
-name: diorama-historique
-description: Crée un mini-diorama animé en boucle d'un événement historique, entièrement construit en papier procédural avec Three.js — un livre animé (pop-up) s'ouvre dans le noir, le monde se lève du pli et l'événement s'y joue, puis la page se relève en pressant le décor, l'épilogue apparaît et le livre se referme. Lisible dans une page web avec un lecteur (lecture, pause, défilement) et une caméra libre pour inspecter la maquette. Propose une liste d'événements au choix (ou accepte celui de l'utilisateur), documente l'événement, met en scène des micro-événements, rend des images pour se relire et corrige les moments faibles. À utiliser quand l'utilisateur demande un diorama, une maquette animée, une scène historique miniature, un monde en papier, une reconstitution animée en boucle, ou tape /diorama-historique.
+name: diorama
+description: Crée un mini-diorama animé en boucle, entièrement construit en papier procédural avec Three.js, sur un sujet au choix — un événement historique, un lieu emblématique, une scène de conte, de mythe ou de fiction originale. Un livre animé (pop-up) s'ouvre dans le noir, le monde se lève du pli et la scène s'y joue, puis la page se relève en pressant le décor, la page de fin apparaît et le livre se referme. Lisible dans une page web avec un lecteur (lecture, pause, défilement) et une caméra libre pour inspecter la maquette. Propose une liste de sujets au choix (ou accepte celui de l'utilisateur), se documente, met en scène des micro-événements, rend des images pour se relire et corrige les moments faibles. À utiliser quand l'utilisateur demande un diorama, une maquette animée, un livre animé ou pop-up, une scène miniature (historique, lieu, conte, fiction), un monde en papier, une reconstitution animée en boucle, ou tape /diorama (ou /diorama-historique).
 ---
 
-# Diorama historique en papier
+# Diorama en papier
 
-Le résultat attendu : un court film en boucle (36 s de scène, **environ 58 s à l'écran** : le moteur joue la scène `TL.slow = 1,6` fois plus lentement) qui ressemble à un **stop-motion en papier découpé hors de prix, fait à la main**. C'est un **livre animé** : un livre toilé, fermé, repose sur une table sous un projecteur, titre et date frappés à l'or. La couverture bascule en arrière (papier de garde imprimé), la page de titre tourne (gravure du lieu), puis la double page se dresse à 90° : la page du ciel debout, la page du sol à plat, et le monde **se lève du pli puis se construit physiquement**. Des patrons se plient en bâtiments et en montagnes, des collines s'empilent en couches de carton, des rubans se déroulent en rivières, soleil et nuages sortent de la page du ciel sur leurs languettes, des arbres à cartes encastrées se dressent, des pantins à attaches parisiennes se lèvent. L'événement historique se joue en miniature. Puis **la page du sol se relève contre le ciel** : chaque pièce se couche et s'aplatit au moment où la page la touche. Au verso apparaît **l'épilogue** (texte et gravure : ce qui s'est passé ensuite), puis la couverture revient d'un seul geste en ramassant toutes les pages. Livre fermé : la dernière image rejoint la première, et la fin n'est pas un rembobinage de l'ouverture.
+Le résultat attendu : un court film en boucle (36 s de scène, **environ 58 s à l'écran** : le moteur joue la scène `TL.slow = 1,6` fois plus lentement) qui ressemble à un **stop-motion en papier découpé hors de prix, fait à la main**. C'est un **livre animé** : un livre toilé, fermé, repose sur une table sous un projecteur, titre et sous-titre frappés à l'or. La couverture bascule en arrière (papier de garde imprimé), la page de titre tourne (gravure du lieu), puis la double page se dresse à 90° : la page du ciel debout, la page du sol à plat, et le monde **se lève du pli puis se construit physiquement**. Des patrons se plient en bâtiments et en montagnes, des collines s'empilent en couches de carton, des rubans se déroulent en rivières, soleil et nuages sortent de la page du ciel sur leurs languettes, des arbres à cartes encastrées se dressent, des pantins à attaches parisiennes se lèvent. La scène se joue en miniature : un événement, la vie d'un lieu, un épisode de conte. Puis **la page du sol se relève contre le ciel** : chaque pièce se couche et s'aplatit au moment où la page la touche. Au verso apparaît **la page de fin** (texte et gravure), puis la couverture revient d'un seul geste en ramassant toutes les pages. Livre fermé : la dernière image rejoint la première, et la fin n'est pas un rembobinage de l'ouverture.
 
 Chaque objet doit garder sa construction en papier : fibres, couches superposées, bords pliés, épaisseur visible (tranche plus claire), vraies ombres de papier. Jamais d'aplats vectoriels, jamais de matière autre que papier, carton, attaches en laiton et fils.
 
+## Trois familles de sujets
+
+Le livre, la construction et le pliage sont les mêmes pour tous les sujets ; ce qui change, c'est la façon de se documenter, ce qui « se joue » et ce que dit la page de fin.
+
+| Famille | Exemples | Ce qui se joue | Documentation | Page de fin (`fin`) |
+|---|---|---|---|---|
+| **Événement** | premier vol, chute du mur de Berlin | un instant fort, daté | sources d'époque, musées, archives : rien d'inventé présenté comme historique | « Épilogue » : ce qui s'est passé ensuite, un chiffre, un destin |
+| **Lieu emblématique** | Mont-Saint-Michel à marée montante, Kyoto au printemps, un phare breton dans la tempête | un **cycle** : marée, jour → nuit, saison, une journée de marché, l'arrivée d'un bateau | architecture, topographie, matériaux, couleurs, vie quotidienne du lieu ; on choisit une époque (aujourd'hui ou un état historique daté) | « Le saviez-vous ? » : trois faits sur le lieu, une date, un chiffre |
+| **Fiction** | conte, mythe, légende, roman du domaine public, scène originale | un **récit en trois temps** (situation, péripétie, chute) lisible sans paroles | l'imaginaire visuel : illustrations anciennes du texte, folklore, architecture et costumes de l'univers ; on invente librement, mais avec cohérence | « Fin » : la chute ou la morale, une citation courte du texte s'il est du domaine public |
+
+**Fiction et droits** : contes, mythes, légendes et œuvres du domaine public (Perrault, Grimm, Andersen, Verne, Carroll, les Mille et Une Nuits, la mythologie…) et scènes originales sont bienvenus. Ne reproduis pas l'univers reconnaissable d'une œuvre récente protégée (personnages, lieux, costumes, logos d'une franchise) : propose à la place une scène originale « dans l'esprit de » (genre, ambiance, époque), et dis-le à l'utilisateur.
+
 ## Le projet
 
-Tout vit dans un seul projet, `~/Documents/Dev/Claude/diorama-historique/` (noté `<projet>` ci-dessous) ; cette skill en est le dossier `skill/` (lien symbolique depuis `~/.claude/skills/diorama-historique`) :
+Tout vit dans un seul projet, `~/Documents/Dev/Claude/diorama/` (noté `<projet>` ci-dessous) ; cette skill en est le dossier `skill/` (lien symbolique depuis `~/.claude/skills/diorama`) :
 
 ```
 <projet>/
@@ -34,7 +46,7 @@ Le film doit ressembler à un stop-motion artisanal hors de prix, **jamais à un
 - **Le héros doit tenir un gros plan à 0,3 de distance** : compte une centaine de pièces au minimum.
 - **Les pantins ont un visage** (œil, oreille, joue, bouche, sourcil), des vêtements en couches (revers, plastron, boutons, ourlets), des chaussures et des mains. Ils sont habillés selon l'époque.
 - **Les bords trahissent le papier** : découpe à la main légèrement irrégulière et biseau qui accroche la lumière (automatiques), papier déchiré avec liseré blanc (`tornPiece`) pour les sols, les berges et les collages.
-- **Le livre est un objet précieux** : toile tissée, titre et filets dorés en relief, tranches de pages, dos arrondi, pages imprimées à l'encre sur papier à fibres. Écris ses textes avec soin (titre, sous-titre, épilogue juste et sourcé) et dessine ses gravures (`emblem`, `frontispiece`, `epilogue.illustration`).
+- **Le livre est un objet précieux** : toile tissée, titre et filets dorés en relief, tranches de pages, dos arrondi, pages imprimées à l'encre sur papier à fibres. Écris ses textes avec soin (titre, sous-titre, page de fin juste — et sourcée pour un sujet réel) et dessine ses gravures (`emblem`, `frontispiece`, `epilogue.illustration`).
 - **Performance** : cuis (`bake`) tout assemblage statique pour garder plus de 40 i/s. Les bâtisseurs du moteur le font déjà. Fais-le aussi pour tes propres assemblages (le héros, ses sous-ensembles, les décors). Vise moins de 1 200 objets au total.
 - Vérifie au moins trois **gros plans** (`--cam` à 0,3–0,6 du sujet) : c'est là que la précision se juge.
 
@@ -44,34 +56,40 @@ Le film doit ressembler à un stop-motion artisanal hors de prix, **jamais à un
 - **`renderAt(t)` pur et déterministe**, `t` modulo la durée : la capture image par image et la boucle parfaite en dépendent.
 - **puppeteer-core + Chrome** pour se relire (planches contact, raccord de boucle) et exporter, **ffmpeg** pour l'encodage.
 
-Le moteur est écrit : `<projet>/moteur/engine.js`, partagé par tous les dioramas. Pour chaque événement on écrit **uniquement `scene.js`**. S'il manque une brique générique (un nouveau type de patron, de pantin, d'animal, de mécanisme), ajoute-la à `moteur/engine.js` sous la forme d'une fonction réutilisable et exportée : elle profitera aux dioramas suivants. Le moteur étant commun, **n'y fais que des ajouts** (nouvelles fonctions, nouvelles options à valeur par défaut neutre) ; si tu dois changer un comportement existant, vérifie ensuite les autres dioramas (`./diorama sheet <nom>` et `loopcheck` pour chacun). Un diorama qui dépend d'une ancienne version du moteur la garde dans son dossier (ex. `dioramas/expo-1889/engine-ancien.js`).
+Le moteur est écrit : `<projet>/moteur/engine.js`, partagé par tous les dioramas. Pour chaque sujet on écrit **uniquement `scene.js`**. S'il manque une brique générique (un nouveau type de patron, de pantin, d'animal, de mécanisme), ajoute-la à `moteur/engine.js` sous la forme d'une fonction réutilisable et exportée : elle profitera aux dioramas suivants. Le moteur étant commun, **n'y fais que des ajouts** (nouvelles fonctions, nouvelles options à valeur par défaut neutre) ; si tu dois changer un comportement existant, vérifie ensuite les autres dioramas (`./diorama sheet <nom>` et `loopcheck` pour chacun). Un diorama qui dépend d'une ancienne version du moteur la garde dans son dossier (ex. `dioramas/expo-1889/engine-ancien.js`).
 
 ## Déroulé
 
-### 1. Choisir l'événement
+### 1. Choisir le sujet
 
-Si l'utilisateur n'a pas déjà nommé un événement, propose-lui une liste avec `AskUserQuestion` (il peut toujours répondre « Autre » pour proposer le sien). Lis `references/evenements.md` : il contient le catalogue et, pour chaque entrée, ce qui se construit en papier et les micro-événements. Présente **4 options variées** (époques, continents, tonalités), avec une phrase qui donne envie pour chacune. Change de sélection d'une conversation à l'autre ; le reste du catalogue peut être cité en une ligne dans ton message.
+Si l'utilisateur n'a pas déjà nommé un sujet, propose-lui une liste avec `AskUserQuestion` (il peut toujours répondre « Autre » pour proposer le sien). Lis `references/sujets.md` : il contient le catalogue des trois familles et, pour chaque entrée, ce qui se construit en papier et les micro-événements. Présente **4 options variées** : en général au moins un événement, un lieu et une fiction, d'époques, de continents et de tonalités différents, avec une phrase qui donne envie pour chacune. Si l'utilisateur a précisé une famille (« un conte », « un lieu au Japon »), les 4 options en font partie. Change de sélection d'une conversation à l'autre ; le reste du catalogue peut être cité en une ligne dans ton message.
 
-Si l'utilisateur propose un autre événement : vérifie qu'il tient dans un lieu et un moment lisibles à petite échelle. S'il est trop vaste (« la Seconde Guerre mondiale »), propose un instant précis (« Omaha Beach, 6 h 30 »). Pour les événements tragiques, garde un ton de reconstitution de musée : aucune violence graphique, la tension passe par la mise en scène.
+Si l'utilisateur propose son propre sujet, range-le dans une famille et vérifie qu'il tient en miniature :
+- **Événement** trop vaste (« la Seconde Guerre mondiale ») : propose un instant précis (« Omaha Beach, 6 h 30 »). Pour les événements tragiques, garde un ton de reconstitution de musée : aucune violence graphique, la tension passe par la mise en scène.
+- **Lieu** trop étendu (« Paris ») : propose un point de vue (« les quais de Seine sous Notre-Dame ») et un cycle qui l'anime.
+- **Fiction** : réduis l'histoire à une seule scène lisible sans paroles. Pour une œuvre protégée, voir « Fiction et droits » plus haut. Une scène originale peut naître d'un simple thème (« une ville de marchands de lanternes sur le dos d'une tortue ») : invente alors un monde cohérent et donne-lui un titre.
 
 ### 2. Se documenter et écrire le synopsis
 
-Rassemble ce qui rend la scène juste : topographie, heure et météo, bâtiments, véhicules, costumes et couleurs d'uniformes, nombre de personnes, déroulé minute par minute. Fais une vraie recherche web (pas seulement de mémoire) et privilégie les récits contemporains de l'événement et les sources de musées ou d'archives ; ne présente pas un détail inventé comme historique.
+Rassemble ce qui rend la scène juste. Fais une vraie recherche web (pas seulement de mémoire), adaptée à la famille :
+- **Événement** : topographie, heure et météo, bâtiments, véhicules, costumes et couleurs d'uniformes, nombre de personnes, déroulé minute par minute. Privilégie les récits contemporains de l'événement et les sources de musées ou d'archives ; ne présente pas un détail inventé comme historique.
+- **Lieu** : plan et silhouette des bâtiments, matériaux et couleurs réels, relief, végétation, faune, lumière selon l'heure et la saison, gestes de la vie quotidienne. Choisis une époque et tiens-t'y (pas de voiture moderne dans un Mont-Saint-Michel médiéval). Les faits de la page de fin sont sourcés.
+- **Fiction** : le texte (ou ses versions principales pour un conte), les illustrations historiques (Doré, Rackham, Tenniel, Dulac, estampes japonaises…), l'architecture et les costumes du pays et de l'époque où l'histoire se situe. Tu inventes librement, mais le monde doit être cohérent et reconnaissable.
 
-**Iconographie (obligatoire)** : cherche aussi des images de référence et **regarde-les** (navigateur intégré ou Chrome : ouvre l'image, capture d'écran) : gravures et estampes d'époque, tableaux, photographies, plans, objets conservés. Les collections en ligne sont de bonnes sources (Smithsonian, Met, Gallica/BnF, Science Museum, Château de Versailles, Library of Congress, Wikimedia Commons). Pour chaque image, note ce qu'elle établit (disposition des lieux, silhouette des bâtiments, forme des machines, gréement, costumes, densité de la foule, gestes) et ce qui relève de la liberté de l'artiste : deux tirages coloriés d'une même estampe peuvent avoir des couleurs différentes, donc en cas de désaccord les textes priment sur le coloriage. Cite ces références dans l'en-tête de `scene.js` et dans le résumé final, et traduis en maquette au moins deux ou trois détails qu'on ne trouve que dans l'image.
+**Iconographie (obligatoire, toutes familles)** : cherche aussi des images de référence et **regarde-les** (navigateur intégré ou Chrome : ouvre l'image, capture d'écran) : gravures et estampes d'époque, tableaux, photographies, plans, objets conservés. Les collections en ligne sont de bonnes sources (Smithsonian, Met, Gallica/BnF, Science Museum, Château de Versailles, Library of Congress, Wikimedia Commons). Pour chaque image, note ce qu'elle établit (disposition des lieux, silhouette des bâtiments, forme des machines, gréement, costumes, densité de la foule, gestes) et ce qui relève de la liberté de l'artiste : deux tirages coloriés d'une même estampe peuvent avoir des couleurs différentes, donc en cas de désaccord les textes priment sur le coloriage. Cite ces références dans l'en-tête de `scene.js` et dans le résumé final, et traduis en maquette au moins deux ou trois détails qu'on ne trouve que dans l'image.
 
 Écris en tête de `scene.js` un **synopsis de boucle** daté à la seconde (voir l'exemple fourni) :
 - la chronologie du livre `timeline({ D, cover, flyleaf, spread, build, press, close })` (les valeurs par défaut conviennent presque toujours) ;
-- les textes du livre : titre et sous-titre de la couverture, et un **épilogue** de trois courts paragraphes (ce qui s'est passé juste après, un chiffre, un détail humain) avec la légende de sa gravure ;
+- les textes du livre : titre et sous-titre de la couverture, et une **page de fin** (`fin: { title, text, caption, illustration }`) de trois courts paragraphes avec la légende de sa gravure : « Épilogue » pour un événement (ce qui s'est passé juste après, un chiffre, un détail humain), « Le saviez-vous ? » pour un lieu (trois faits sourcés), « Fin » pour une fiction (la chute, la morale ou une courte citation du domaine public) ;
 - **ce qui se construit, dans quel ordre et comment** (quel élément tombe, se plie, se déroule, se dresse) : la construction est un spectacle à part entière ;
-- l'action historique dans la fenêtre entre `build` et `press` ;
+- ce qui se joue dans la fenêtre entre `build` et `press` : l'action (événement), le cycle (lieu) ou le récit en trois temps (fiction) ;
 - 5 à 10 **micro-événements** : animaux, passants, fumée, oiseaux en origami, un détail drôle ou touchant ;
 - un **découpage en plans** (12 à 20 plans, `run({ shots })`) : pour chaque plan, ce qu'il montre et son unique mouvement (voir « Caméra » dans `references/direction-artistique.md`).
 
 ### 3. Créer le projet
 
 ```bash
-cd ~/Documents/Dev/Claude/diorama-historique && ./diorama nouveau <nom>     # ex. titanic-1912 : <lieu-ou-sujet>-<année>
+cd ~/Documents/Dev/Claude/diorama && ./diorama nouveau <nom>     # ex. titanic-1912, mont-saint-michel, petit-chaperon-rouge
 ```
 
 Cela crée `dioramas/<nom>/` avec `index.html` et `scene.js` (l'exemple des frères Wright, à remplacer entièrement) et installe les dépendances à la racine si besoin. `scene.js` importe le moteur depuis `../../moteur/engine.js`. Lis `references/api-moteur.md` et garde l'exemple sous les yeux comme modèle avant de le réécrire.
@@ -79,12 +97,12 @@ Cela crée `dioramas/<nom>/` avec `index.html` et `scene.js` (l'exemple des frè
 ### 4. Construire la scène
 
 Lis `references/direction-artistique.md` avant de commencer. Ordre conseillé, avec une planche contact entre chaque étape :
-1. `popupBook({ title, subtitle, cloth, gold, ground, emblem, frontispiece, epilogue })`, puis `groundPiece` (contour du sol collé sur la page et sa deuxième couche). Le monde doit tenir dans la page : x ∈ [−6,2 ; 6,2], z ∈ [−4,6 ; 4,4], la reliure est en z = −4,6.
+1. `popupBook({ title, subtitle, cloth, gold, ground, emblem, frontispiece, fin })`, puis `groundPiece` (contour du sol collé sur la page et sa deuxième couche). Le monde doit tenir dans la page : x ∈ [−6,2 ; 6,2], z ∈ [−4,6 ; 4,4], la reliure est en z = −4,6.
 2. Relief et eau : `contourHill`, `foldedPeak`, `ribbon` (rivière, mer, route).
 3. `skyTheatre` : ciel imprimé sur la page debout, lointains en cartes qui se dressent, soleil ou lune dans une fente, nuages sur languettes.
 4. Architecture : `foldHouse` pour le bâti courant ; pour un monument (pyramide, tour, cathédrale, navire, machine), construis un **patron sur mesure** avec `makeHinge` + `flatPiece` / `cardPiece`, qui se plie à l'écran.
 5. Végétation et détails : `popTree`, `grassTuft`, `field`, clôtures, caisses, barques.
-6. Le « héros » de l'événement, construit pièce par pièce, avec des pièces qui tombent, se dressent et se déplient en décalé.
+6. Le « héros » de la scène (machine, monument, créature, personnage principal), construit pièce par pièce, avec des pièces qui tombent, se dressent et se déplient en décalé.
 7. Les pantins (`puppet` + `actor`) en costumes d'époque, et la chronologie de l'action.
 8. Les micro-événements, puis la lumière (`LOOK`, `look(t)`) et la caméra.
 
@@ -123,7 +141,7 @@ Pour cadrer précisément un plan : `./diorama stills <nom> --times 6 --cam x,y,
 
 - Lance le lecteur : `./diorama serve <nom>` (ou `./diorama serve` pour la galerie de tous les dioramas), ou une config `.claude/launch.json` avec `preview_start` dans l'app. Vérifie la lecture, la caméra libre et la console.
 - Si l'utilisateur le veut : `./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4` (prévoir quelques minutes ; en 4K, beaucoup plus).
-- Résume : l'événement, ce que montre la boucle, les micro-événements à repérer en caméra libre, les commandes, et ce qui reste imparfait.
+- Résume : le sujet, ce que montre la boucle, les micro-événements à repérer en caméra libre, les commandes, et ce qui reste imparfait.
 
 ## Règles de boucle
 
@@ -137,7 +155,7 @@ Pour cadrer précisément un plan : `./diorama stills <nom> --times 6 --cam x,y,
 
 - **Échelle** (comme paper-world) : page de sol de 12,4 × 9 (le décor tient dans un ovale d'environ 9 × 6,3), pantin ≈ 0,15 de haut (1 unité ≈ 12 m), maison ≈ 0,3. Compresse les grands monuments, mais garde-les cohérents avec les pantins voisins.
 - Les objets qui ne sont pas construits par un bâtisseur doivent être cachés tant que `life` vaut 0, sinon ils apparaissent dans le livre à peine ouvert (vérifie les images à 2 et 4 s). Piège typique : dans un groupe, seul un sous-ensemble passe par `dropIn` (la cabine) et ses voisins posés à la main (le plancher, un phare) restent visibles et flottent au-dessus de la page ouverte. Donne une apparition au **groupe entier** (`onUpdate(t => g.visible = life(t, a, b) > 0)`). `./diorama audit <nom>` simule la fin de l'ouverture et liste chaque pièce en relief déjà visible (`world.children[i]`, couleur, centre, hauteur) ; le lecteur affiche le même avertissement dans la console. `userData.noAudit = true` exclut une pièce volontairement présente d'emblée.
-- **Rien sous la page** (y < 0) : une pièce qui descend sous le sol dépasse sous la page quand elle se relève (liseré au verso de l'épilogue). Garde le soleil assez bas (`pos[1]` ≈ 2,3) pour qu'il soit dans le champ.
+- **Rien sous la page** (y < 0) : une pièce qui descend sous le sol dépasse sous la page quand elle se relève (liseré au verso de la page de fin). Garde le soleil assez bas (`pos[1]` ≈ 2,3) pour qu'il soit dans le champ.
 - **Interpénétrations** : regarde image par image (`stills` tous les 0,3 s) l'ouverture de la double page, la chute des premières pièces, puis le pressage vu de profil (`--cam 10.5,3,-1,0,1.4,-2.6`). Une pièce qui pivote doit monter d'au moins son rayon × sin(angle) ; une pièce qui tombe en se balançant ne doit pas s'incliner plus que sa hauteur restante ne le permet (`dropIn` le fait déjà). Les couches du livre tournent toutes autour du même axe de reliure, à distance fixe : leurs angles doivent rester ordonnés (couverture ≥ page de garde ≥ ciel ≥ sol), c'est ce que garantit `bookAngles`.
 - **Z-fighting** (deux papiers à la même hauteur qui scintillent) : ne pose jamais deux pièces fines qui se chevauchent au même niveau. Tout décor posé à plat qui doit en recevoir d'autres s'enregistre comme couche du sol (`hillLayers`, comme le font `contourHill` et `patches`), et ce qui vient ensuite se pose à `groundAt(x, z) + ≥ 0,0003`. Une bande ou un décor ne chevauche pas une marche de colline (`ripples` raccourcit ses rides). Vérifie une vue plongeante lointaine et un plan rasant : c'est là que ça scintille.
   - Pour un patchwork ou un empilement de pièces fines dans un même groupe (feuille d'or, rapiéçage, bandes, étiquettes), **chaque pièce a sa propre couche** : `y = base + k × (épaisseur + 0,0004)`, avec k le rang de la pièce. Jamais `k % 3` ni un décalage plus petit que l'épaisseur : deux pièces finissent dans le même plan.

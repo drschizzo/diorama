@@ -15,8 +15,8 @@ Référence : un court métrage en stop-motion de papier découpé, filmé en ma
    - le héros s'assemble ;
    - les pantins se lèvent.
    Rien n'apparaît par fondu ou par grossissement magique : tout tombe, se plie, se déroule ou se redresse.
-3. **L'événement** (≈ 15–27 s) : l'action historique, en temps saccadé à 12 i/s, avec ses micro-événements.
-4. **La page se tourne** (≈ 27–36 s) : la fermeture n'est **pas** la symétrie de l'ouverture. La page du sol se relève contre le ciel, en portant le décor : chaque pièce se couche vers l'avant et s'aplatit au moment exact où la page la touche, d'abord près de la reliure, puis vers le bord. La lumière du jour baisse. Au verso apparaît l'**épilogue** (texte justifié, gravure et sa légende, « FIN »), lu sous le projecteur. Puis la couverture revient d'un seul geste, ramasse la page de titre et toutes les pages, et le livre se referme, cadré comme à t = 0. Automatique si tout passe par `life` et vit dans `world`.
+3. **La scène** (≈ 15–27 s) : l'action d'un événement, le cycle d'un lieu (marée, heure, saison) ou le récit d'une fiction, en temps saccadé à 12 i/s, avec ses micro-événements.
+4. **La page se tourne** (≈ 27–36 s) : la fermeture n'est **pas** la symétrie de l'ouverture. La page du sol se relève contre le ciel, en portant le décor : chaque pièce se couche vers l'avant et s'aplatit au moment exact où la page la touche, d'abord près de la reliure, puis vers le bord. La lumière du jour baisse. Au verso apparaît la **page de fin** (épilogue, « le saviez-vous ? » ou fin du conte : texte justifié, gravure et sa légende, « FIN »), lu sous le projecteur. Puis la couverture revient d'un seul geste, ramasse la page de titre et toutes les pages, et le livre se referme, cadré comme à t = 0. Automatique si tout passe par `life` et vit dans `world`.
 
 ## Précision et matière (ce qui sépare le stop-motion de la démo 3D)
 
@@ -29,7 +29,7 @@ Référence : un court métrage en stop-motion de papier découpé, filmé en ma
 
 ## Composition
 
-- Un **héros** lisible (navire, machine, monument, cortège), un **chœur** de pantins qui réagissent, et des **micro-événements** répartis sur toute la page pour récompenser la caméra libre.
+- Un **héros** lisible (navire, machine, monument, cortège, créature, personnage de conte), un **chœur** de pantins qui réagissent, et des **micro-événements** répartis sur toute la page pour récompenser la caméra libre.
 - Du relief partout : collines en couches, dunes, berges, rampes. Une ligne d'horizon interne (chaîne, colline, rempart) structure le fond, puis le ciel de théâtre prend le relais.
 - Densité de détails décroissante du centre vers les bords. Laisse des zones calmes.
 - La page imprimée du livre reste visible en bordure, et le ciel est imprimé sur la page debout : c'est la signature « tout sort de ce livre ». Hors du livre, la table et le noir.
@@ -49,9 +49,9 @@ Référence : un court métrage en stop-motion de papier découpé, filmé en ma
 
 ## Lumière
 
-- Livre fermé et épilogue : un projecteur seul, fond noir ; le projecteur suit ce qu'on lit (couverture, double page, épilogue).
+- Livre fermé et page de fin : un projecteur seul, fond noir ; le projecteur suit ce qu'on lit (couverture, double page, page de fin).
 - Phase monde : une lumière principale rasante (élévation 35 à 50°) pour des ombres longues qui révèlent couches et tranches ; une hémisphérique ; un contre-jour froid ; fond brun très sombre.
-- `look(t)` peut faire varier l'heure pendant l'événement (aube, crépuscule, nuit avec fenêtres `glow`), à condition de revenir à l'état de départ avant que la page se tourne.
+- `look(t)` peut faire varier l'heure pendant la scène (aube, crépuscule, nuit avec fenêtres `glow`), à condition de revenir à l'état de départ avant que la page se tourne.
 - Les fenêtres émissives (`LOOK.glow`) sont plus belles au crépuscule ou à la nuit. En plein jour, reste sous 0,4.
 
 ## Caméra
@@ -64,8 +64,8 @@ Pense en **monteur de cinéma**, pas en drone. Le film est un **découpage en pl
 - **Amplitude** : sur un plan, la caméra se déplace de 10 à 30 % de sa distance au sujet, et la cible bouge à peine. Au-delà de 12°/s de rotation, l'image « virevolte ».
 - **Grammaire** : alterne les grosseurs (plan d'ensemble → plan moyen → gros plan au ras du papier) et les axes (contrechamp, profil). Un travelling qui accompagne un véhicule ou un pantin utilise `ease: x => x` et la même vitesse que lui.
 - Livre fermé : plongée assez haute pour lire le titre (y ≈ 10). Couverture : recul (elle se dresse à 9 de haut). Page de titre puis double page : un seul mouvement de recul. Construction : un ou deux plans moyens, lents, sur ce qui se monte.
-- Pendant l'événement, au moins deux plans **au ras du papier** (0,1 à 0,6 au-dessus du sol), un travelling latéral qui accompagne l'action et un contrechamp.
-- Page qui se tourne : un plan de profil (x ≈ 10) pour voir le décor se coucher, puis un plan frontal sur l'épilogue (texte lisible), puis un recul continu pendant que la couverture revient, jusqu'au livre fermé cadré comme à t = 0.
+- Pendant la scène, au moins deux plans **au ras du papier** (0,1 à 0,6 au-dessus du sol), un travelling latéral qui accompagne l'action et un contrechamp.
+- Page qui se tourne : un plan de profil (x ≈ 10) pour voir le décor se coucher, puis un plan frontal sur la page de fin (texte lisible), puis un recul continu pendant que la couverture revient, jusqu'au livre fermé cadré comme à t = 0.
 - La cible de chaque plan est le sujet : le bokeh fait la mise au point dessus.
 - `./diorama camcheck <nom>` juge chaque plan (vitesse, changements de sens, durée) ; vérifie aussi un `stills` au début, au milieu et à la fin de chaque plan : le sujet doit y être.
 
@@ -77,3 +77,9 @@ Pense en **monteur de cinéma**, pas en drone. Le film est un **découpage en pl
 - Les apparitions utilisent `spring` (rebond de carton), les chutes `dropIn` (balancement de feuille morte), les pliages `easeInOut`.
 - Décale tout : aucune pièce ne démarre en même temps que sa voisine (0,05 à 0,15 s d'écart).
 - Les foules ne sont jamais synchrones : phases (`ph`), départs et vitesses différents.
+
+## Lieux et fictions
+
+- **Lieu** : le cycle (marée, heure, saison) remplace l'action, mais il faut quand même un **moment fort** au milieu (le mont devient île, la lanterne s'allume, le train arrive) et un chœur de passants qui vit sa journée. Un lieu sans habitants paraît une maquette d'architecte.
+- **Fiction** : le récit doit se lire sans paroles, en trois temps ; exagère gestes et silhouettes (le loup plus grand, la baleine qui ouvre l'œil). Le merveilleux reste en papier : une créature est un pantin articulé, la magie des paillettes de papier doré et de la lumière, jamais un effet numérique.
+- La palette peut s'éloigner du réel pour un conte (ciel violet, forêt bleu nuit), mais garde des papiers de couleurs franches qui contrastent avec la page crème.

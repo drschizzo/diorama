@@ -30,7 +30,7 @@ const server = http.createServer((req, res) => {
       const t = fs.readFileSync(path.join(root, 'dioramas', d, 'scene.js'), 'utf8').split('\n')[0].replace(/^\/\/\s*/, '').replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;');
       return `<li><a href="dioramas/${encodeURIComponent(d)}/">${d}</a><span>${t}</span></li>`; }).join('');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(`<!DOCTYPE html><meta charset="utf-8"><title>Dioramas historiques</title><style>body{background:#0b0a09;color:#e9dfc8;font:17px Georgia,serif;max-width:900px;margin:60px auto;padding:0 20px}h1{font-weight:normal;letter-spacing:.04em}li{list-style:none;margin:18px 0}a{color:#e2b55a;font-size:20px;text-decoration:none;margin-right:14px}span{opacity:.75}</style><h1>Dioramas historiques en papier</h1><ul>${items}</ul>`);
+    return res.end(`<!DOCTYPE html><meta charset="utf-8"><title>Dioramas en papier</title><style>body{background:#0b0a09;color:#e9dfc8;font:17px Georgia,serif;max-width:900px;margin:60px auto;padding:0 20px}h1{font-weight:normal;letter-spacing:.04em}li{list-style:none;margin:18px 0}a{color:#e2b55a;font-size:20px;text-decoration:none;margin-right:14px}span{opacity:.75}</style><h1>Dioramas en papier</h1><ul>${items}</ul>`);
   }
   let f = path.join(root, decodeURIComponent(req.url.split('?')[0]));
   if (f.endsWith('/')) f += 'index.html';

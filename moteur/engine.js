@@ -1,6 +1,6 @@
-// Moteur « monde de papier » en boucle — générique, réutilisé tel quel d'un événement à l'autre.
+// Moteur « monde de papier » en boucle — générique, réutilisé tel quel d'un sujet à l'autre (événement, lieu, fiction).
 // Un livre animé fermé repose dans le noir ; la couverture s'ouvre, la page de titre tourne, la double page se dresse
-// et le monde se lève du pli ; l'événement historique se joue ; puis la page se relève en pressant le décor, l'épilogue
+// et le monde se lève du pli ; la scène se joue ; puis la page se relève en pressant le décor, la page de fin
 // apparaît et la couverture revient : l'état à t = D est celui de t = 0, la boucle est parfaite.
 // renderAt(t) est une fonction pure du temps : capture image par image et lecture interactive donnent la même chose.
 import * as THREE from 'three';
@@ -664,11 +664,12 @@ function bookLayer(d0, d1, { top, bottom, side, sideX = side, wide = 0, len = BO
 }
 // popupBook({ title, subtitle, cloth, gold, paper, ground, ink, w, l, gutter,
 //             emblem(c, cx, cy, r, col), frontispiece(c, x, y, w, h, ink),
-//             epilogue: { title, text, caption, illustration(c, x, y, w, h, ink) } })
+//             fin (ou epilogue): { title, text, caption, illustration(c, x, y, w, h, ink) } })
 // À appeler en tête de scene.js, avant toute pièce : fixe la taille des pages (le monde doit tenir dans
 // x ∈ [-W/2, W/2], z ∈ [gutter, gutter + L]) et imprime toutes les pages.
 export function popupBook(o = {}) {
   const B = Object.assign(BOOK, { W: o.w ?? BOOK.W, L: o.l ?? BOOK.L, Zg: o.gutter ?? BOOK.Zg }, o);
+  if (o.fin) B.epilogue = o.fin;      // « fin » : la page de fin, quel que soit le sujet (alias d'epilogue)
   const { Tu, Tl, leaf, fly, board, over } = B, edge = edgesMat(), plain = printMat(sheetCanvas(B.W, B.L, B.paper)), cloth = clothMat(false);
   // en bas, fixes : plat inférieur, bloc de pages (sa page du dessus = illustration de l'épilogue)
   const back = bookLayer(-Tl - leaf - board, -Tl - leaf, { top: cloth, bottom: cloth, side: cloth, wide: over, len: B.L + over });
