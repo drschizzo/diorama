@@ -18,7 +18,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Version du moteur. Une version figée (moteur/versions/<x.y.z>/) ne change plus jamais ; pour engine.js, c'est la
 // prochaine version à figer : augmente-la (ajout de brique → mineure, changement de rendu → majeure) avant ./diorama figer.
-export const VERSION = '1.2.1';
+export const VERSION = '1.2.2';
 
 export { THREE };
 export const params = new URLSearchParams(location.search);
@@ -148,7 +148,7 @@ renderer.setPixelRatio(CAPTURE ? 1 : Math.min(devicePixelRatio, LEGER ? 1 : 1.5)
 renderer.setSize(W, H, !CAPTURE);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-if (LEGER && !CAPTURE) renderer.shadowMap.autoUpdate = false;     // léger : ombres recalculées une image sur deux (voir run)
+if (LEGER && !CAPTURE) renderer.shadowMap.autoUpdate = false;     // léger : ombres recalculées seulement quand le temps avance (voir renderAt)
 renderer.toneMapping = THREE.NeutralToneMapping;
 document.body.appendChild(renderer.domElement);
 
@@ -1967,13 +1967,14 @@ export function run(cfg) {
     finish.uniforms.time.value = tReal;
     if (composer) composer.render();
     else {
-      // léger : ombres une image sur deux, sauf si le temps a sauté (barre de temps, ← →, bouclage) : sinon l'image
-      // suivante reprendrait les ombres d'un autre instant et le décor clignoterait pendant qu'on fait glisser la barre
-      if (!renderer.shadowMap.autoUpdate && ((++images & 1) === 1 || Math.abs(tReal - tOmbres) > .1)) { renderer.shadowMap.needsUpdate = true; tOmbres = tReal; }
+      // léger : les ombres ne dépendent que du temps de la scène (pas de la caméra) ; on les recalcule à chaque image où
+      // le temps avance, et plus du tout à l'arrêt (pause, caméra libre). Une image sur deux ne suffit pas : les pièces
+      // qui se posent ou montent gardent l'ombre de l'image d'avant, et le sol scintille en mouvement.
+      if (!renderer.shadowMap.autoUpdate && tReal !== tOmbres) { renderer.shadowMap.needsUpdate = true; tOmbres = tReal; }
       renderer.render(scene, camera);
     }
   }
-  let images = 0, tOmbres = NaN;
+  let tOmbres = NaN;
   // ---- audit des apparitions : une pièce posée dans world sans life() ni bâtisseur est visible dès l'ouverture
   // du livre (elle flotte au-dessus de la page avant que le monde ne se construise). On simule la chronologie
   // sans rendre d'image et on liste toute pièce en relief déjà visible au début de la double page.

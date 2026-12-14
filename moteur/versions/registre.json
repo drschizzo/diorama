@@ -1,5 +1,5 @@
 {
-  "courante": "1.2.1",
+  "courante": "1.2.2",
   "versions": {
     "1.0.0": {
       "sha256": "fd366951766fca7cf90311d7e7b1cac082556cc4b79387a0e0216aeeded9a27d",
@@ -30,6 +30,12 @@
       "three": "0.187.0",
       "date": "2026-12-13",
       "note": "gravure de la page de fin cadrée jusqu'au mot FIN ; fin calculée comme documenté (close = fin du pressage + 10,4)"
+    },
+    "1.2.2": {
+      "sha256": "45aa8e22517ed8399461ba3e2bf73f5f5b13e094e83e97256cac9cc3d39a4a3c",
+      "three": "0.187.0",
+      "date": "2026-12-14",
+      "note": "profil léger : ombres recalculées à chaque image où le temps avance (plus de scintillement des pièces qui se posent ou montent), plus du tout à l'arrêt"
     }
   }
 }
