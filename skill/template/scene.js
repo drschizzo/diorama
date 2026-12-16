@@ -95,6 +95,7 @@ John T. Daniels, qui n'avait jamais tenu un appareil photographique, a pressé l
 });
 
 // ---------------------------------------------------------------- le sable, collé sur la page
+// groundAt rend le dessus exact : G sur la deuxième couche (sable clair), G − 0,008 dans la bande du bord, 0,002 hors du sol
 groundPiece({ pts: symBlob(4.5, 3.15), color: '#a3a466', second: { pts: blob(-.2, .3, 3.75, 2.5, 120, .7, 5.3), color: '#e6c88e' } });
 
 // ---------------------------------------------------------------- dunes en courbes de niveau
@@ -114,9 +115,12 @@ ripples(-1.2, 2.2, 1.1, 6, 8.0, { color: '#d6ae70', rot: -.1, gap: .055 });
 ripples(3.2, 1.9, .9, 6, 8.1, { color: '#cfa466', rot: .4, gap: .05 });
 
 // ---------------------------------------------------------------- l'Atlantique qui se déroule au fond
+// l'eau n'est pas un solide : ses vagues glissent sur la plage (./diorama contacts : userData.liquide, elle porte)
+const nSea = world.children.length;
 const sea = ribbon([[-4.4, -2.35], [-2.2, -2.65], [0, -2.5], [2.1, -2.85], [4.4, -2.4]], {
   width: u => .36 + .05 * Math.sin(u * 17), color: '#4f86a8', t0: 7.0, t1: 9.0, waves: 46, flow: 2, waveSide: .85,
 });
+world.children.slice(nSea).forEach(o => o.userData.liquide = true);
 
 litter(90, [-4.3, 4.3, -2.35, -1.75], 9.2, { colors: ['#cfc7b6', '#a89f8e', '#e9e1cf', '#8f8676', '#d9c2a0'], size: [.006, .016], accept: (x, z) => sea.dist(x, z) > .2 && sea.dist(x, z) < .5 });
 litter(110, [-4.2, 4.2, -1.6, 2.8], 9.6, { colors: ['#c4a273', '#b8935f', '#9e8a70', '#e2d3b8', '#f1ebe0'], size: [.008, .02], accept: (x, z) => (x / 4.1) ** 2 + (z / 2.8) ** 2 < 1 && Math.hypot(x + 3.35, z + 1.05) > .4 && Math.hypot(x + 2.35, z + 1.5) > .32 });   // pas sous le camp
@@ -198,9 +202,16 @@ footprints([[-1.6, .3], [-.6, .5], [.6, .7], [1.5, .62]], 12.3, { span: 1.4 }); 
 blockers.push({ x: -2.75, z: RZ, r: .7 });
 
 // ---------------------------------------------------------------- oyats
-scatter(340, [-4.4, 4.4, -2.2, 3.0], (x, z) => grassTuft(x, z, 10.6 + (x + 4.5) / 9 * 2.2 + R(0, .3), { color: pick(['#7f8b45', '#8e9650', '#6f7d3f', '#97994f', '#a3a15c']), h: R(.04, .085), w: R(.05, .085) }), {
+const oyats = [];
+scatter(340, [-4.4, 4.4, -2.2, 3.0], (x, z) => { const g = grassTuft(x, z, 10.6 + (x + 4.5) / 9 * 2.2 + R(0, .3), { color: pick(['#7f8b45', '#8e9650', '#6f7d3f', '#97994f', '#a3a15c']), h: R(.04, .085), w: R(.05, .085) }); oyats.push([g, x, z]); return g; }, {
   minDist: .1, accept: (x, z) => (x / 4.3) ** 2 + (z / 3.0) ** 2 < 1 && sea.dist(x, z) > .12 && !(Math.abs(z - RZ) < .9 && x > -4 && x < 2.2), pad: .02,
 });
+// retirées après coup (le tirage ne change pas) : celles à cheval sur un bord (marche de dune, bord du sable clair) ; leurs
+// brins entreraient dans la couche du dessus ou flotteraient au-dessus de celle du dessous
+for (const [g, x, z] of oyats) {
+  const y = groundAt(x, z);
+  if ([[.045, 0], [-.045, 0], [0, .045], [0, -.045]].some(([a, b]) => groundAt(x + a, z + b) !== y)) g.removeFromParent();
+}
 
 // ---------------------------------------------------------------- le Wright Flyer en papier (avant = +x, envergure selon z)
 // Maquette au 1/250 environ : mousseline cambrée tendue sur 39 nervures, montants en tourillons, haubans croisés,
@@ -323,10 +334,16 @@ function flyerState(t) {
   const u = easeOut(prog(t, T.touch, T.stop)); return { x: lerp(1.35, 1.62, u), y: 0, pitch: -.04 * (1 - u) };
 }
 const railY = G + .026;
+// le chariot de lancement : une traverse de bois posée sur le feuillard, sous les patins ; elle roule avec l'avion
+// et reste sur le rail à l'envol (sans elle, les patins, de part et d'autre du rail, ne reposaient sur rien)
+const TRUCK = .006, SKID_LOW = .0014;
+const truck = group(), plank = flatPiece(rect(-.03, -.115, .03, .115), '#8a6a44', TRUCK); truck.add(plank);
+onUpdate(t => { const p = life(t, 11.7, 12.2); truck.visible = p > 0; truck.scale.y = Math.max(.01, spring(p)); truck.position.set(flyerState(Math.min(t, T.lift)).x, railY, RZ); });
 onUpdate(t => {
   const s = flyerState(t);                                            // trajectoire continue
-  const onRail = s.x < RX1 + .05 && s.y === 0;
-  flyer.position.set(s.x, (onRail ? railY : groundAt(s.x, RZ)) + s.y, RZ);
+  // au-dessus du rail : sur le chariot ; au-delà, sur le sable (raccord lissé en vol)
+  const onRail = railY + TRUCK + SKID_LOW, base = lerp(onRail, groundAt(s.x, RZ) + SKID_LOW, smooth(prog(s.x, RX1, RX1 + .4)));
+  flyer.position.set(s.x, base + s.y, RZ);
   body.rotation.z = s.pitch; body.rotation.x = s.y > .01 ? .035 * osc(t, 6) : 0;
   canard.rotation.z = -s.pitch * 2;
   const k = easeInOut(prog(t, T.spin, T.stop + 1.5)), a = k * Math.PI * 2 * 44;    // nombre de tours entier (assez lent pour ne pas stroboscoper à 60 i/s)
@@ -336,6 +353,8 @@ paperSmoke(t => V(flyerState(t).x - .1, G, RZ), { t0: 13.5, count: 6, rise: .1, 
 function V(x, y, z) { return new THREE.Vector3(x, y, z); }
 
 // ---------------------------------------------------------------- les témoins (pantins à attaches parisiennes)
+// Contacts (contrôle : ./diorama contacts) : chaque pantin a sa place, à côté de ce qu'il regarde, jamais dedans ;
+// sur un escalier ou une terrasse, yAt = le dessus exact de ce qui le porte ; ce qu'il foule est sans touffes ni cailloux.
 const tip = RZ + SPAN / 2 + .07;
 // Wilbur tient le bout de l'aile, court à côté pendant le roulage, puis rejoint l'avion
 actor(puppet({ body: '#2f2e33', legs: '#2a292c', hat: 'cap', hatColor: '#3a3632', hair: '#3a2a20' }), [
@@ -351,7 +370,7 @@ uvScale(1);
 tri.rotation.y = .5;
 onUpdate(t => { const p = life(t, 13.2, 13.8); tri.visible = p > 0; tri.scale.y = Math.max(.01, spring(p)); });
 const flash = new THREE.Mesh(new THREE.SphereGeometry(.03, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff6dc').multiplyScalar(5) }));
-flash.position.set(-1.93, G + .24, 1.33); flash.userData.noShadow = true; world.add(flash);
+flash.position.set(-1.93, G + .24, 1.33); flash.userData.noShadow = true; flash.userData.noContact = true; world.add(flash);   // un éclair de magnésium : de la lumière, pas un solide
 onUpdate(t => { const f = prog(t, T.lift - .05, T.lift + .1) * (1 - prog(t, T.lift + .1, T.lift + .45)); flash.visible = f > 0; flash.scale.setScalar(.4 + 1.6 * f); });
 actor(puppet({ body: '#4a5a6c', legs: '#2f2d2b', hat: 'kepi', hatColor: '#2a3340', beard: '#5a4030' }), [[0, [-1.78, 1.38]]], 13.4, {
   face: () => [-2.6, RZ], pose: t => (t > T.lift - .3 && t < T.lift + .6 ? 'point' : 'idle'),

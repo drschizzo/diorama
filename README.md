@@ -40,6 +40,7 @@ ln -s "$PWD/skill" ~/.claude/skills/diorama   # rend la skill « diorama » disp
 ./diorama sheet <nom> --n 16 --out frames/sheet.png
 ./diorama stills <nom> --times 6,12 --out frames [--cam x,y,z,tx,ty,tz]
 ./diorama loopcheck|audit|zcheck|camcheck <nom>
+./diorama contacts <nom> [--tol 4 --flotte 6 --pas 0.1 --tout]   # pièces mobiles qui traversent le décor ou flottent (calcul)
 ./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4
 ./diorama vignettes [nom]                        # aperçus pour la bibliothèque (sans nom : tous)
 ./diorama catalogue                              # valide les fiches, écrit catalogue.json

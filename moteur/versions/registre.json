@@ -1,5 +1,5 @@
 {
-  "courante": "1.2.2",
+  "courante": "1.3.0",
   "versions": {
     "1.0.0": {
       "sha256": "fd366951766fca7cf90311d7e7b1cac082556cc4b79387a0e0216aeeded9a27d",
@@ -36,6 +36,12 @@
       "three": "0.187.0",
       "date": "2026-12-14",
       "note": "profil léger : ombres recalculées à chaque image où le temps avance (plus de scintillement des pièces qui se posent ou montent), plus du tout à l'arrêt"
+    },
+    "1.3.0": {
+      "sha256": "d0f0d45438fa0d116eb0fa2e9bec3c4c0439d1410345e28360e2d8cf42750f8d",
+      "three": "0.187.0",
+      "date": "2026-12-16",
+      "note": "groundAt rend le dessus exact du sol : G sur la seconde couche de groundPiece, G − 0,008 dans la bande du bord, 0,002 hors du sol (plus rien ne flotte de 8 mm au bord)"
     }
   }
 }

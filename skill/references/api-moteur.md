@@ -86,7 +86,7 @@ groundPiece({ …, t0: P2.build[0] }); …                     // dates absolues
 | `bookAngles(t)`, `BOOK` | angles des couches du livre et ses dimensions (`W`, `L`, `Zg`) |
 | `rule(c, x, y, w, col)`, `compassRose(c, cx, cy, r, col)` | filet à fleuron et rose des vents gravée, pour les dessins du livre |
 | `contourHill(cx, cz, R0, couches, couleurs, t0, { step, stretch })` | colline en courbes de niveau ; alimente `groundAt` |
-| `groundAt(x, z)` | hauteur du sol |
+| `groundAt(x, z)` | hauteur du dessus du sol : colline, seconde couche de `groundPiece` (`G`), bande du bord hors d'elle (`G − 0,008`), page nue hors du sol (0,002) ; moteur ≥ 1.3.0 (avant : `G` partout hors des collines) |
 | `foldedPeak(cx, cz, r, h, n, palette, t0, { skirt, band, snow })` | montagne, pyramide, tente, toit conique : patron en étoile qui tombe et se ferme |
 | `foldHouse({ x, z, w, d, h, rh, wall, roof, rot, t0, door, round, chimney, shingles, planks })` | maison à charnières → `{ g, chimneyTop() }` |
 | `popTree(x, z, 'pine'/'round'/'palm'/'cypress', t0, { h, colors })` | arbre à cartes encastrées |
@@ -122,6 +122,38 @@ p.arms[1].add(objet);              // accessoire dans la main avant (main en (0,
 
 Un pantin vit dans le plan XY et son avant est +x. Pour le coucher : `p.g.rotation.z = -Math.PI / 2`. Pour le mettre sur un véhicule : l'ajouter au groupe du véhicule.
 
+### Pieds sur leur appui
+
+`actor` pose l'origine du pantin à `yAt(x, z)` (par défaut `groundAt`), puis `posePuppet` plie les jambes, fait rouler le corps et balance les accessoires : un pied, un bâton ou une jupe peut alors passer sous l'appui, surtout sur un escalier ou une pente. Après chaque pose, relève le pantin de ce qui dépasse. Déclare cet `onUpdate` **après** `actor` (il passe après la pose) :
+
+```js
+// hauteur exacte sous un point : le dessus de la marche (nez compris) sur l'escalier, sinon le sol
+const yWalk = (x, z) => Math.max(stairTop(x, z), groundAt(x, z));
+const _v = new THREE.Vector3();
+function grounded(p, yAt = yWalk) {
+  p.g.updateMatrixWorld(true);
+  const low = [];   // pièces basses : jambes, chaussures, bas de robe, bout du bâton
+  p.g.traverse(o => { if (o.isMesh && new THREE.Box3().setFromObject(o).min.y < p.g.position.y + .03 * p.s) low.push(o); });
+  onUpdate(() => {
+    if (!p.g.visible) return;
+    p.g.updateMatrixWorld(true);
+    let lift = 0;
+    for (const o of low) { const a = o.geometry.attributes.position;
+      for (let i = 0; i < a.count; i++) { _v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); lift = Math.max(lift, yAt(_v.x, _v.z) + .0008 - _v.y); } }
+    if (lift > 0) p.g.position.y += lift;
+  });
+}
+actor(p, keys, t0, { yAt: yWalk }); grounded(p);
+```
+
+### Marques pour `./diorama contacts`
+
+- `userData.noContact = true` (sur la pièce ou un ancêtre) : ignorée par `contacts`. Pour ce qui n'est pas solide : lueurs, éclairs, poussière, éclaboussures, fumée faite à la main (celle de `paperSmoke` est reconnue d'office). Les bâtisseurs qui ne renvoient pas leurs pièces s'enveloppent ainsi :
+  `const nonSolide = f => { const n0 = world.children.length, r = f(); world.children.slice(n0).forEach(o => o.userData.noContact = true); return r; };`
+- `userData.liquide = true` : de l'eau (`ribbon` de mer ou de rivière, avec ses vagues) : une pièce peut y entrer sans être signalée, mais l'eau compte comme appui (une barque à flot est posée). Même enveloppe que ci-dessus avec `o.userData.liquide = true`. Jamais sur une route.
+- `userData.onPanel` (déjà posé par `skyTheatre` et `hangOnSky`) : pièce du ciel, ignorée.
+- Une petite pièce de `world` (< 60 cm) dont une partie bouge est vérifiée tout entière ; un pantin (`userData.head`) l'est toujours, même immobile. Un arbre qui ondule en restant planté est un ancrage : ses contacts permanents ne sont pas signalés.
+
 ## Lumière, rendu, lecteur
 
 - `LOOK = { key, keyDir, hemi, rim, bg, keyI, hemiI, rimI, glow, spotI }` à régler dans `scene.js` ; `run({ look: t => ({ ...surcharges }) })` pour une lumière qui évolue.
@@ -129,7 +161,7 @@ Un pantin vit dans le plan XY et son avant est +x. Pour le coucher : `p.g.rotati
 - `run({ title, subtitle, shots: [{ t: [a, b], from: [[x,y,z], [tx,ty,tz]], to: [...], ease }, ...], look, aperture })` : **découpage en plans** (temps de scène). Coupe franche entre deux plans, enchaînement si `from` reprend le `to` précédent ; le dernier plan finit là où le premier commence. `ease` par défaut : `smooth` ; `x => x` pour un travelling à vitesse constante.
 - `bookShots()` → `{ opening, ending, closed }` (moteur ≥ 1.2.0, après `timeline` et `popupBook`) : les plans du livre, cadrés d'après la taille des pages et la chronologie. `opening` va de 0 à la double page dressée (livre fermé ; la couverture s'ouvre et la page de titre tourne ; lecture de l'introduction ; coupe sur la double page qui se dresse, jusqu'à `spread[1] + .5`). `ending` va de `TL.read[0]` à `TL.D` : la page de fin debout, de face, cadrée sur son texte ; coupe sur sa gravure à plat, cadrée avec sa légende ; recul jusqu'au livre fermé de t = 0. Usage : `const livre = bookShots(); run({ shots: [...livre.opening, { t: [6.4, …], from: livre.opening.at(-1).to, to: … }, …, ...livre.ending] })`.
 - `camera: [[t, [x,y,z], [tx,ty,tz]], ...]` (à la place de `shots`) : ancienne caméra en spline fermée, à éviter (elle virevolte).
-- Contrôles automatiques : `./diorama zcheck <nom>` (`window.auditZFight()` : faces coplanaires qui se recouvrent, `userData.noZCheck` pour exclure) et `./diorama camcheck <nom>` (vitesse et sens de la caméra, durée des plans ; seuils `--maxdeg 12 --maxrel .3 --minshot 2`).
+- Contrôles automatiques : `./diorama zcheck <nom>` (`window.auditZFight()` : faces coplanaires qui se recouvrent, `userData.noZCheck` pour exclure), `./diorama camcheck <nom>` (vitesse et sens de la caméra, durée des plans ; seuils `--maxdeg 12 --maxrel .3 --minshot 2`) et `./diorama contacts <nom>` (pièces mobiles qui entrent de plus de `--tol 4` mm dans le décor ou dans une autre, ou qui flottent de plus de `--flotte 6` mm pendant `--duree 1` s ; marques ci-dessus ; calcul dans `moteur/contacts.mjs`, valable pour toutes les versions du moteur).
 - Paramètres d'URL : `?t=6` (image figée), `?cam=x,y,z,tx,ty,tz`, `?nobokeh`, `?nobloom`, `?nogtao`.
 - **Profils de qualité** (moteur ≥ 1.1.0) : `QUALITE` vaut `'haute'` (rendu de référence) ou `'legere'` (téléphones, tablettes, machines ≤ 4 Go ou ≤ 4 cœurs ; forcé par `?qualite=haute|legere`, la capture reste en haute). Le profil léger garde la scène, la chronologie et le hasard ; il réduit les impressions à 1024 px, les fibres à 512 px, retire biseau et un point sur deux des contours découpés, garde une seule ombre, enlève vernis, transparence physique, occlusion, halo et flou, plafonne à 30 i/s et adapte la résolution. Une scène n'a rien à faire pour en profiter ; si elle teste `QUALITE`, ce ne doit être que pour alléger, jamais pour changer ce qui se passe. `./diorama leger <nom>` mesure le diorama dans ce profil (budget mobile).
 - `bake()` soude les sommets identiques (géométrie indexée, même rendu) : `setDrawRange(0, k * par)` reste juste, avec `par` = nombre de sommets non indexés d'une pièce.

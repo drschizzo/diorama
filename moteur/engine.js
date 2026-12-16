@@ -18,7 +18,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Version du moteur. Une version figée (moteur/versions/<x.y.z>/) ne change plus jamais ; pour engine.js, c'est la
 // prochaine version à figer : augmente-la (ajout de brique → mineure, changement de rendu → majeure) avant ./diorama figer.
-export const VERSION = '1.2.2';
+export const VERSION = '1.3.0';
 
 export { THREE };
 export const params = new URLSearchParams(location.search);
@@ -945,6 +945,8 @@ export function groundPiece({ pts, color = '#8fa85a', second = null, t0 = TL.bui
   const g = group(); g.position.y = .002;
   g.add(flatPiece(shapeXZ(pts), color, .014));
   if (second) { const m2 = tornPiece(second.pts, second.color, .008); m2.position.y = .014; g.add(m2); dropIn(m2, t0, .9, 1.0, .3); }
+  // pour groundAt : la seconde couche est à G, la pièce collée seule à G − 0,008, la page nue à 0,002
+  hillLayers.sol = { base: { pts }, second: second ? { pts: second.pts } : null };
   return g;
 }
 // ---- repli du monde dans le livre : appelé par run() une fois la scène construite.
@@ -1054,8 +1056,11 @@ function inBox(h, x, z) {
   }
   return x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
 }
+// hauteur du dessus de ce qui est sous (x, z) : colline, seconde couche du sol (G), pièce de sol seule (G − 0,008, la
+// bande du bord autour de la seconde couche), page nue hors du sol (0,002). Sans groundPiece, G partout.
 export function groundAt(x, z) {
-  let y = G;
+  const s = hillLayers.sol, inS = q => inBox(q, x, z) && insidePoly(x, z, q.pts);
+  let y = !s || (s.second && inS(s.second)) ? G : inS(s.base) ? G - .008 : .002;
   for (const h of hillLayers) if (h.top > y && inBox(h, x, z) && insidePoly(x, z, h.pts) && !(h.hole && insidePoly(x, z, h.hole))) y = h.top;
   return y;
 }

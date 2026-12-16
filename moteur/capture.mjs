@@ -12,6 +12,7 @@
 //   ./diorama zcheck <nom>                                   → faces coplanaires qui se recouvrent (z-fighting)
 //   ./diorama eval <nom> --js 'world.children.length'        → évalue une expression dans la page (débogage ; `world`, `scene` disponibles)
 //   ./diorama camcheck <nom>                                 → caméra : vitesse, allers-retours, durée des plans
+//   ./diorama contacts <nom>                                 → pièces mobiles qui entrent dans le décor (ou l'une dans l'autre) ou qui flottent
 //   ./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4
 // Les chemins --out sont relatifs au dossier du diorama.
 import http from 'node:http';
@@ -26,7 +27,7 @@ import { registre, versionDev, figer, ecrireLecteur, changerMoteur, verifierMote
 
 const mode = process.argv[2] || 'serve';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const W = +arg('w', mode === 'leger' ? 412 : 1280), H = +arg('h', mode === 'leger' ? 869 : 720);   // leger : un téléphone tenu droit
+const W = +arg('w', mode === 'leger' ? 412 : mode === 'contacts' ? 320 : 1280), H = +arg('h', mode === 'leger' ? 869 : mode === 'contacts' ? 180 : 720);   // leger : un téléphone tenu droit ; contacts : on calcule, on ne regarde pas
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');   // racine du projet (moteur, node_modules, dioramas)
 const sceneDir = process.cwd(), sceneRel = path.relative(root, sceneDir).split(path.sep).join('/');
 const hasScene = fs.existsSync(path.join(sceneDir, 'scene.js')) && !sceneRel.startsWith('..');
@@ -220,6 +221,29 @@ else {
     const r = await page.evaluate(a => window.auditZFight(a), arg('at') ? { at: +arg('at') } : {});
     for (const it of r.items.slice(0, 25)) console.log(`  ${it.a}  ↔  ${it.b}   ${it.triangles} recouvrement(s) vers ${it.at.join(', ')}  normale ${it.normal.join(', ')}  écart ${it.gap}`);
     console.log(r.count ? `✘ ${r.count} paire(s) de pièces coplanaires qui se recouvrent : décale l'une d'au moins son épaisseur + 0,0003` : '✔ aucun z-fighting');
+  } else if (mode === 'contacts') {
+    // interpénétrations et pièces qui flottent, calculées sur toute la fenêtre de jeu (voir moteur/contacts.mjs)
+    const { contactsPage } = await import('./contacts.mjs');
+    const num = k => arg(k) != null ? +arg(k) : undefined, mm = k => arg(k) != null ? +arg(k) / 1000 : undefined;
+    const o = Object.fromEntries(Object.entries({ pas: num('pas'), de: num('de'), a: num('a'), page: num('page'), tol: mm('tol'), flotte: mm('flotte'), flotteMax: mm('flotte-max'), duree: num('duree'), sommets: num('sommets') }).filter(([, v]) => v !== undefined));
+    const t0 = Date.now(), init = await page.evaluate(contactsPage, 'init', o);
+    console.log(`fenêtre ${init.wins.map(w => `${w.t0}–${w.t1} s${init.wins.length > 1 ? ` (page ${w.page})` : ''}`).join(', ')} · ${init.frames} images · ${init.mobiles} pièce(s) mobile(s), ${init.decor} maillages de décor`);
+    if (process.argv.includes('--liste')) init.unites.forEach(u => console.log('  · ' + u));
+    const lot = +arg('lot', 20);
+    for (let i = 0; i < init.frames; i += lot) {
+      await page.evaluate(contactsPage, 'run', { i0: i, i1: i + lot });
+      if (process.stdout.isTTY) process.stdout.write(`\r  ${Math.min(i + lot, init.frames)}/${init.frames} images · ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    }
+    if (process.stdout.isTTY) process.stdout.write('\n');
+    const r = await page.evaluate(contactsPage, 'rapport');
+    const max = process.argv.includes('--tout') ? Infinity : 40;
+    for (const p of r.pen.slice(0, max)) console.log(`  ✘ ${p.t.toFixed(2)} s  ${p.unit}${p.piece ? ` (pièce ${p.piece})` : ''}  ${p.mobiles ? '↔' : p.inverse ? 'est percé par' : 'entre dans'}  ${p.cible}  : ${p.mm} mm  (${p.images} image(s), ${p.de}–${p.a} s, vers ${p.at.join(', ')})`);
+    if (r.ancrages) console.log(`  · ${r.ancrages} ancrage(s) ignoré(s) : pièces animées sur place, en contact à toutes leurs images (tronc planté, axe dans son mur) ou qui se frôlent de moins de ${2 * r.o.tol * 1000} mm`);
+    if (r.pen.length > max) console.log(`  … ${r.pen.length - max} autre(s) : --tout`);
+    for (const f of r.air.slice(0, max)) console.log(`  ✘ ${f.de.toFixed(2)}–${f.a.toFixed(2)} s  ${f.unit}  flotte jusqu'à ${f.mm} mm au-dessus de  ${f.sur}  (pire à ${f.t} s, vers ${f.at.join(', ')})${f.jamaisPose ? '  · jamais posé' : ''}`);
+    const n = r.pen.length + r.air.length; if (n) process.exitCode = 1;
+    console.log(n ? `✘ ${r.pen.length} interpénétration(s) au-delà de ${r.o.tol * 1000} mm, ${r.air.length} pièce(s) qui flottent (> ${r.o.flotte * 1000} mm pendant ${r.o.duree} s) — ${((Date.now() - t0) / 1000).toFixed(0)} s`
+      : `✔ aucun contact : rien n'entre de plus de ${r.o.tol * 1000} mm, rien ne flotte (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   } else if (mode === 'camcheck') {
     // Mesure la caméra en temps RÉEL (lecteur à 30 i/s). Un plan = intervalle entre deux coupes franches.
     const maxDeg = +arg('maxdeg', 12), maxRel = +arg('maxrel', .3), minShot = +arg('minshot', 2);
