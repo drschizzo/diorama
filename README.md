@@ -38,9 +38,12 @@ ln -s "$PWD/skill" ~/.claude/skills/diorama   # rend la skill « diorama » disp
 ./diorama liste
 ./diorama nouveau <nom>                          # depuis skill/template
 ./diorama sheet <nom> --n 16 --out frames/sheet.png
-./diorama stills <nom> --times 6,12 --out frames [--cam x,y,z,tx,ty,tz]
+./diorama stills <nom> --times 6,12 --out frames [--cam x,y,z,tx,ty,tz] [--pose 64]   # --pose : passes accumulées (0 = l'image du temps réel)
+./diorama qualite <nom>                          # tous les contrôles ci-dessous en une fois, un seul verdict (30 à 90 s)
+./diorama casting <nom>                          # chaque personnage, seul, sous quatre angles
 ./diorama loopcheck|audit|zcheck|camcheck <nom>
-./diorama contacts <nom> [--tol 4 --flotte 6 --pas 0.1 --tout]   # pièces mobiles qui traversent le décor ou flottent (calcul)
+./diorama contacts <nom> [--tol 4 --flotte 6 --pas 0.1 --tout --ancrages]   # pièces mobiles qui traversent le décor ou flottent (calcul)
+./diorama decor <nom> [--jeu 6 --tol 12 --at t --tout]              # décor sans appui, ou objets enfoncés l’un dans l’autre (calcul)
 ./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4
 ./diorama vignettes [nom]                        # aperçus pour la bibliothèque (sans nom : tous)
 ./diorama catalogue                              # valide les fiches, écrit catalogue.json

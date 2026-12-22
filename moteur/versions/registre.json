@@ -1,5 +1,5 @@
 {
-  "courante": "1.3.0",
+  "courante": "2.2.0",
   "versions": {
     "1.0.0": {
       "sha256": "fd366951766fca7cf90311d7e7b1cac082556cc4b79387a0e0216aeeded9a27d",
@@ -42,6 +42,24 @@
       "three": "0.187.0",
       "date": "2026-12-16",
       "note": "groundAt rend le dessus exact du sol : G sur la seconde couche de groundPiece, G − 0,008 dans la bande du bord, 0,002 hors du sol (plus rien ne flotte de 8 mm au bord)"
+    },
+    "2.0.0": {
+      "sha256": "ebd948b116a9d6267924444bb4bb1073e49d81a76e83f6a97d706b7f371a5f40",
+      "three": "0.187.0",
+      "date": "2026-12-22",
+      "note": "Ombres à pénombre réelle, lumière rebondie, table de noyer, étalonnage et profondeur de champ, pantins articulés dont les pieds ne glissent plus ; décor vérifié (./diorama decor) ; sol interrogé par cases"
+    },
+    "2.1.0": {
+      "sha256": "750d3adf511f954c9cc386bf58695f80def4939eec7af8c0aebc79bbc14ae9f8",
+      "three": "0.187.0",
+      "date": "2026-12-22",
+      "note": "Prise de vue accumulée (images fixes, film, lecteur en pause : optique réelle, bords et ombres lissés), lissage des bords en temps réel, papier gouaché, gazon de papier semé tout seul, montagnes et pantins à la coupe adoucie, poussière dans la lumière"
+    },
+    "2.2.0": {
+      "sha256": "9d5bae2c9d68a212bae68a2f5b464fd7b0dcc3f1cca8189e45781d1f3f539f0b",
+      "three": "0.187.0",
+      "date": "2026-12-22",
+      "note": "Personnages entièrement redessinés (volumes, visages, mains, coiffures, étoffes, enfants), objets tenus et assise justes, plantes qui se dégagent seules, mer, embruns, pluie et foule en briques, sol sous les pieds plus rapide"
     }
   }
 }

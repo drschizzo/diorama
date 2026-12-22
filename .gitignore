@@ -7,3 +7,4 @@ catalogue.json
 # les dioramas de chacun ne sont pas versionnés par l'atelier : ils se publient dans la bibliothèque
 dioramas/*
 !dioramas/LISEZMOI.md
+film/2.2.0/

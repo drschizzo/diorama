@@ -67,7 +67,9 @@ groundPiece({ …, t0: P2.build[0] }); …                     // dates absolues
 | `footprints([[x, z], ...], t0, { stride, span })` | traces de pas révélées progressivement |
 | `rod(parent, a, b, r, couleur, { metal })` | tourillon, mât, hauban, rambarde, rayon de roue entre deux points |
 | `curvedCard(w, L, profil(u, v), couleur, { thick, nx, nz, outline })` | carte cintrée : aile cambrée, voile, coque, tuile |
-| `crumpleGeo(v)` | boulette de papier froissé (fumée, nuages bas, rochers, feuillage dense) |
+| `crumpleGeo(v)` | boulette de papier froissé (rochers, brouillons, feuillage dense) |
+| `nuageGeo(v)` | bouffée de coton en bosses rondes, à normales lisses (fumée, nuages bas) ; moteur ≥ 2.0.0 |
+| `aPart(fn, graine)` | exécute `fn` avec son propre hasard : on ajoute du détail sans décaler les tirages du reste de la scène ; moteur ≥ 2.0.0 |
 | `bake(groupe, { skip })` | fusionne les pièces de papier statiques d'un assemblage en un seul objet ; `skip` = sous-groupes animés à exclure. **À appeler sur chaque assemblage statique** |
 
 ## Animations de base
@@ -94,7 +96,7 @@ groundPiece({ …, t0: P2.build[0] }); …                     // dates absolues
 | `field(x, z, w, d, rot, couleur, couleurRangs, t0)` | champ dont les rangs poussent |
 | `ribbon(points, { width(u), color, t0, t1, waves, flow, thick })` | rivière, mer, route ou rail qui se déroule → `{ curve, pts, dist(x,z), top }` |
 | `skyTheatre({ t0, sky[], skyGlow, ranges[], rangeH, sun: { color, rays, pos }, clouds, cloudCol })` | ciel imprimé sur la page debout (`sky` du haut vers l'horizon), lointains en cartes, soleil dans une fente et nuages sur languettes (`sun: { color, rays: null }` donne une lune). Appeler après `popupBook` |
-| `paperSmoke(getPos(t), { t0, count, rise, size, color, cycles, drift, on(t) })` | fumée, vapeur, poussière en disques de papier |
+| `paperSmoke(getPos(t), { t0, count, rise, size, color, cycles, drift, on(t) })` | fumée, vapeur, poussière en bouffées de papier de soie |
 | `paperFlag(x, z, t0, { colors, vertical, w, h, pole, cycles, dir })` | drapeau ou manche à air |
 | `origamiBird(couleur, échelle)` | grue en origami → `{ g, flap(t, ph, rate) }` (avant = +x) |
 | `paperBoat(couleur, échelle)` | bateau plié |
@@ -116,11 +118,56 @@ actor(p, [[0, [x, z]], [18, [x2, z2]], ...], t0, {
   face: t => [x, z],               // point regardé à l'arrêt
   pose: (t, auto) => 'cheer',      // walk | run | idle | cheer | push | point | wave | sit | lope | hop | salute | photo | carry | reach | climb
 });
+// hauteur imposée (escalier tournant, passerelle au-dessus d'un passage) : actor(p, [[t, [x, y, z]], …], t0)
 posePuppet(p, t, 'idle');          // pour un pantin placé à la main (sur un véhicule, couché…)
+p.siege = true;                    // reste assis quel que soit le geste (point, wave, cheer…) : conducteur, rameur, passager
 p.arms[1].add(objet);              // accessoire dans la main avant (main en (0, -.046) du bras)
 ```
 
+`piedsPoses(p, yAt = sol, { descend, devant })` : à appeler après `actor()` quand le pantin marche sur un relief (marche, mur, bord de colline). Relève le pantin si un point bas passe sous `yAt(x, z, sous)`. Ne recopie pas cette boucle dans une scène : elle coûtait 200 ms par image. Pour un `yAt` à toi, transmets `sous` à `solSous(x, z, sous)`.
+
+### Un personnage, pas un figurant (moteur ≥ 2.2.0)
+
+Le moteur donne à chaque pantin un corps en volume, un visage (yeux, sourcils, nez, bouche, joues, oreilles), des mains, une coiffure et un vêtement qui font le tour du corps. Les couleurs suffisent ; ces options le rendent reconnaissable :
+
+| Option | Valeurs |
+|---|---|
+| `expression` | `content` (défaut), `calme`, `ravi`, `attentif`, `surpris`, `severe`, `triste` |
+| `age` | `'enfant'` (grosse tête, joues rondes ; avec `scale: .65` à `.75`), `'vieux'` (front dégarni ; donne-lui un `hair` gris) |
+| `corpulence` | 1 par défaut ; .85 maigre, 1.25 rond |
+| `nez`, `yeux`, `sourcils` | taille du nez (1 = moyen, .75 à 1.4), couleur des yeux et des sourcils |
+| `coiffure` | `court`, `raie`, `boucle`, `degarni`, `chauve`, `chignon`, `long`, `carre`, `tresse` |
+| `hat` | `cap`, `top`, `tricorne`, `bicorne`, `kepi`, `bonnet`, `helmet`, `turban`, `melon`, `canotier`, `feutre`, `paille`, `foulard` ; `hatBand`, `plume` |
+| vêtements | `jupe` (hauteur de l'ourlet au-dessus du sol, .0125 par défaut, ou `false` : robe fendue sans jupon), `ourlet`, `tablier`, `echarpe`, `gants`, `revers`, `ruban`, `lunettes` |
+| `homme: true` | robe, toge ou kimono porté par un homme (carrure droite) ; déduit de `beard` et `mustache` |
+| `graine` | variante de visage, pour une foule où personne ne se ressemble |
+
+- **Pièces ajoutées par la scène** (cape, sac, tabard) : une carte ajoutée à `p.body`, à la tête ou à un bras est mise en volume toute seule. Pose-la à la main dans le plan, le moteur l'enroule.
+- **Créature faite à la main** (lama, chat, dragon) : `relief({ g, body, legs, arms, neck, head })` juste avant ses `bake`. Sans lui, elle reste une carte plate, et `qualite` le signale.
+- **Objet long tenu** : `outil(p, objet, yAt)` après `actor`, pour que sa pointe s'arrête au sol. Tout groupe ajouté à un bras reste une pièce à part, que la scène peut animer (`ombrelle.rotation.z = …`).
+- `./diorama casting <nom>` montre chaque personnage seul sous quatre angles : regarde-le avant de mettre en scène.
+
+### Assis (moteur ≥ 2.2.0)
+
+En pose `sit`, l'origine du pantin est **le dessus du siège** (banc, tapis, banquette, sol) : `yAt: () => dessusDuBanc`. Le moteur couche les jambes et arrête la robe ou le manteau au siège ; n'ajoute ni ne retranche de hauteur pour compenser, le personnage flotterait. Garde les jambes devant lui (environ 5 cm) hors de tout meuble. Il n'est jamais écarté automatiquement d'un voisin : à toi de laisser la place.
+
+### Plantes qui se dégagent seules (moteur ≥ 2.2.0)
+
+`popTree` et `grassTuft` sont vérifiés à la construction : pied entièrement porté, rien qui traverse un mur, un toit ou un personnage, aucun trajet d'`actor` dans les jambes. Une plante en faute est écartée de quelques centimètres, au besoin resserrée, et reposée sur le sol réel. `plante(g, { pied })` inscrit une plante faite à la main ; `g.userData.plante = false` la laisse où elle est. `DEGAGEES` liste ce qui a été déplacé ; ce qui n'a pas pu l'être ressort dans `qualite`.
+
 Un pantin vit dans le plan XY et son avant est +x. Pour le coucher : `p.g.rotation.z = -Math.PI / 2`. Pour le mettre sur un véhicule : l'ajouter au groupe du véhicule.
+
+### Le pas suit la distance (moteur ≥ 2.0.0)
+
+Les jambes ont un genou, les bras un coude, et le cycle de marche avance avec la distance parcourue : le pied posé reste immobile sur le sol. `actor` tient cette distance à jour. Quand la scène déplace elle-même un pantin, elle la donne avant la pose :
+
+```js
+p.g.position.set(x(t), y, z); p.parcours = x(t);     // distance parcourue, en unités de scène
+p.foulee = .4;                                       // facultatif, constant : son allure habituelle (longueur des pas)
+posePuppet(p, t, 'walk');
+```
+
+Trajet courbe : `const d = distance(f)` avec `f(t) → [x, z]`, puis `p.parcours = d(t)`. Sans `parcours`, le pantin marche sur place à l'horloge.
 
 ### Pieds sur leur appui
 
@@ -128,23 +175,16 @@ Un pantin vit dans le plan XY et son avant est +x. Pour le coucher : `p.g.rotati
 
 ```js
 // hauteur exacte sous un point : le dessus de la marche (nez compris) sur l'escalier, sinon le sol
-const yWalk = (x, z) => Math.max(stairTop(x, z), groundAt(x, z));
-const _v = new THREE.Vector3();
-function grounded(p, yAt = yWalk) {
-  p.g.updateMatrixWorld(true);
-  const low = [];   // pièces basses : jambes, chaussures, bas de robe, bout du bâton
-  p.g.traverse(o => { if (o.isMesh && new THREE.Box3().setFromObject(o).min.y < p.g.position.y + .03 * p.s) low.push(o); });
-  onUpdate(() => {
-    if (!p.g.visible) return;
-    p.g.updateMatrixWorld(true);
-    let lift = 0;
-    for (const o of low) { const a = o.geometry.attributes.position;
-      for (let i = 0; i < a.count; i++) { _v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); lift = Math.max(lift, yAt(_v.x, _v.z) + .0008 - _v.y); } }
-    if (lift > 0) p.g.position.y += lift;
-  });
-}
-actor(p, keys, t0, { yAt: yWalk }); grounded(p);
+// (sous : hauteur en dessous de laquelle la réponse ne sert à rien ; solSous s'arrête alors aussitôt)
+const yWalk = (x, z, sous = -1) => Math.max(stairTop(x, z), solSous(x, z, sous));
+actor(p, keys, t0, { yAt: yWalk }); piedsPoses(p, yWalk);
 ```
+
+### Prise de vue, gazon et poussière (moteur ≥ 2.1.0)
+
+- **Prise de vue** : `renderAt(t, n)` accumule `n` passes (optique réelle, bords et ombres lissés). `stills` en prend 64 par défaut, la couverture 96, le film 24 ; `--pose 0` rend l'image du temps réel. Dans le lecteur, l'image s'affine toute seule dès que la lecture est en pause.
+- **Gazon** : le moteur photographie chaque page d'en haut à cinq moments et sème des brins de papier là où le sol est vert, libre et que rien n'y passe. `run({ gazon: false })` l'enlève, `run({ gazon: .5 })` l'éclaircit ; `?nogazon` pour comparer.
+- **Poussière** dans la lumière : profil `haute` seulement. Montagnes de `skyTheatre` et pièces de pantin : coupe adoucie, sans changer les tirages au hasard.
 
 ### Marques pour `./diorama contacts`
 
@@ -154,9 +194,18 @@ actor(p, keys, t0, { yAt: yWalk }); grounded(p);
 - `userData.onPanel` (déjà posé par `skyTheatre` et `hangOnSky`) : pièce du ciel, ignorée.
 - Une petite pièce de `world` (< 60 cm) dont une partie bouge est vérifiée tout entière ; un pantin (`userData.head`) l'est toujours, même immobile. Un arbre qui ondule en restant planté est un ancrage : ses contacts permanents ne sont pas signalés.
 
+### Marques pour `./diorama decor`
+
+- `noContact`, `onPanel` et la fumée de `paperSmoke` sont ignorés, comme pour `contacts`.
+- `userData.fil = true` : suspendu exprès, sans tige visible.
+- `userData.liquide = true` : l'eau porte, et ce qui y plonge n'est pas signalé.
+- `userData.encastre = true` : bâti dans son voisin exprès ; ses pénétrations ne comptent pas, son appui reste vérifié.
+
 ## Lumière, rendu, lecteur
 
 - `LOOK = { key, keyDir, hemi, rim, bg, keyI, hemiI, rimI, glow, spotI }` à régler dans `scene.js` ; `run({ look: t => ({ ...surcharges }) })` pour une lumière qui évolue.
+- **Nuit** qui reste lisible (point de départ) : `Object.assign(LOOK, { key: '#b9cdf0', hemi: '#7f9fd0', rim: '#9fc0ff', bg: '#0b0e14', keyI: 2.9, hemiI: .62, rimI: 1.5, glow: 1.5 })`, puis deux ou trois sources chaudes (fenêtres, lanternes) qui désignent le sujet.
+- **Lumière locale** (lanterne, foyer) : `PointLight(couleur, .05 à .2, 1.2)` **sans ombre**, ajoutée à `scene` ou à l'objet qui la porte ; deux au plus. Près d'un visage, baisse-la jusqu'à revoir ses traits.
 - `lights.key / hemi / rim / spot`, `bloom`, `bokeh`, `finish` sont exportés pour un réglage fin.
 - `run({ title, subtitle, shots: [{ t: [a, b], from: [[x,y,z], [tx,ty,tz]], to: [...], ease }, ...], look, aperture })` : **découpage en plans** (temps de scène). Coupe franche entre deux plans, enchaînement si `from` reprend le `to` précédent ; le dernier plan finit là où le premier commence. `ease` par défaut : `smooth` ; `x => x` pour un travelling à vitesse constante.
 - `bookShots()` → `{ opening, ending, closed }` (moteur ≥ 1.2.0, après `timeline` et `popupBook`) : les plans du livre, cadrés d'après la taille des pages et la chronologie. `opening` va de 0 à la double page dressée (livre fermé ; la couverture s'ouvre et la page de titre tourne ; lecture de l'introduction ; coupe sur la double page qui se dresse, jusqu'à `spread[1] + .5`). `ending` va de `TL.read[0]` à `TL.D` : la page de fin debout, de face, cadrée sur son texte ; coupe sur sa gravure à plat, cadrée avec sa légende ; recul jusqu'au livre fermé de t = 0. Usage : `const livre = bookShots(); run({ shots: [...livre.opening, { t: [6.4, …], from: livre.opening.at(-1).to, to: … }, …, ...livre.ending] })`.
@@ -167,6 +216,23 @@ actor(p, keys, t0, { yAt: yWalk }); grounded(p);
 - `bake()` soude les sommets identiques (géométrie indexée, même rendu) : `setDrawRange(0, k * par)` reste juste, avec `par` = nombre de sommets non indexés d'une pièce.
 - Lecteur : Espace (pause), barre de défilement, ←/→ ±1 s (Maj ±5 s), C (caméra libre : orbite, molette, ZQSD/WASD, R/F, clic pour la mise au point), H (masquer l'interface).
 - Bibliothèque : `window.exportCover(w)` rend la couverture imprimée à plat (`{ couleur, or, relief }` en data-URL, w pixels de large) ; `./diorama vignettes` s'en sert. Le lecteur affiche un lien « ← Bibliothèque » vers la page d'entrée. Titre, sous-titre et couleurs viennent de la fiche `diorama.json` (`meta.titre`, `meta.sousTitre`, `meta.livre.toile`, `meta.livre.or`).
+
+## Mer, embruns, pluie (moteur ≥ 2.2.0)
+
+```js
+const eau = mer({ t0: 6, houle: .12, force: t => 1 - .4 * prog(t, 25, 29), zone: [-5.3, 5.3, -3.7, 3.1] });   // .03 calme, .08 vent, .15 tempête
+eau.flotte(bateau, t => [x(t), z(t)], { longueur: .95, largeur: .3, tirant: .04, cap: (t, auto) => auto });
+gerbe(x, G + .1, z, { h: .35, l: .25, n: 15, ph: .3 });          // embruns au pied d'un rocher
+pluie(400, 13, 30, [-5, 5, -3.6, 3], t => 1);
+```
+
+- `mer` : rangs de cartes découpées à crête mobile et liseré d'écume. **À appeler après les rochers, îles et quais** : elle s'arrête à eux d'elle-même (`libre(x, z)` pour décider autrement). Pose dessous un sol bleu et quelques `patches` bleus.
+- `flotte` : `bateau` est un groupe construit autour de sa quille, avant vers +x. Il suit la houle, tangue, roule, prend son cap de sa route, et la mer s'ouvre autour de lui. Rend `etat(t)` → `{ x, y, z, cap, tang, roulis }`, pour l'amarre ou les marins. Le plus simple : ajoute les marins au groupe.
+- `eau.hauteur(x, z, t)` : hauteur de l'eau, pour une bouée, un phoque, un nageur.
+
+## Foule lointaine (moteur ≥ 2.2.0)
+
+`foule(x0, z0, x1, z1, { regarde: [x, z], t0, n, taille, habits, cheveux, chapeaux, partChapeau, partRobe })` : un rang de spectateurs en papier, tournés vers ce qu'ils regardent. Adapte `habits` et `chapeaux` à l'époque ; deux ou trois rangs décalés font une foule. Ce sont des cartes : à plus de 2 unités de la caméra, jamais au premier plan, où l'on met des `puppet`. Si tu découpes tes propres silhouettes, `teteDeCarte(parent, x, y, r, { avant, cheveux, haut })` leur donne une nuque et un regard : une tête restée couleur peau de dos se voit tout de suite.
 
 ## Briques ajoutées au fil des dioramas
 

@@ -5,7 +5,7 @@
 //
 // Méthode
 //  1. Fenêtre de jeu de chaque double page : de la fin de la construction (build[1]) au début du pressage (press[0]),
-//     en secondes réelles (celles de renderAt et des planches). --de / --a pour la changer.
+//     en secondes réelles (celles de renderAt et des planches). --de / --a pour n'en regarder qu'une partie.
 //  2. Pièces mobiles : sur toute la fenêtre, on relève position, rotation, échelle, visibilité et version des sommets de
 //     chaque nœud des mondes. Une « pièce mobile » est le plus haut ancêtre (sous le monde) qui bouge : un pantin, une
 //     voiture, une herse, un drapeau. Tout le reste est le décor (livre compris : la page est le sol).
@@ -37,7 +37,9 @@ export async function contactsPage(cmd, o = {}) {
     const pas = o.pas ?? .1, mpas = Math.max(pas, .25);
     // fenêtres, en temps réel
     let wins = [];
-    if (o.de != null || o.a != null) wins.push({ k: o.page != null ? o.page - 1 : -1, t0: o.de ?? PT[0].build[1] * SLOW, t1: o.a ?? PT.at(-1).press[0] * SLOW });
+    // --de / --a : bornés au temps de jeu de chaque page (pendant le pliage, tout se couche dans tout : ce ne serait que des faux défauts)
+    if (o.de != null || o.a != null) PT.forEach((p, k) => { if (o.page != null && o.page !== k + 1) return; const t0 = Math.max(o.de ?? 0, p.build[1] * SLOW), t1 = Math.min(o.a ?? D, p.press[0] * SLOW); if (t1 > t0) wins.push({ k, t0, t1 }); });
+    if (wins.length) ; else if (o.de != null || o.a != null) return { horsJeu: PT.map((p, k) => `page ${k + 1} : ${(p.build[1] * SLOW).toFixed(1)}–${(p.press[0] * SLOW).toFixed(1)} s`).join(', ') };
     else PT.forEach((p, k) => { if (o.page == null || o.page === k + 1) wins.push({ k, t0: p.build[1] * SLOW, t1: p.press[0] * SLOW }); });
     wins = wins.filter(w => w.t1 > w.t0 && w.t0 >= 0 && w.t1 <= D);
     const frames = []; for (const w of wins) for (let t = w.t0; t <= w.t1 + 1e-6; t += pas) frames.push({ t: +t.toFixed(3), k: w.k });
@@ -60,7 +62,7 @@ export async function contactsPage(cmd, o = {}) {
     const noContact = n => { for (let x = n; x; x = x.parent) if (x.userData?.noContact || x.userData?.onPanel) return true; return false; };   // onPanel : accroché à la page du ciel (soleil, nuages)
     const solidMat = m => { const ms = Array.isArray(m) ? m : [m]; return ms.some(x => x && x.visible !== false && !(x.transparent && x.opacity < .99) && x.depthWrite !== false && !x.isShadowMaterial); };
     // fumée de paperSmoke (grappes de 3 boulettes froissées crumpleGeo) : pas un solide, reconnue d'office
-    const crumple = new Set(E.crumpleGeo ? [0, 1, 2, 3].map(v => E.crumpleGeo(v)) : []);
+    const crumple = new Set(E.crumpleGeo ? [0, 1, 2, 3].flatMap(v => [E.crumpleGeo(v), E.nuageGeo?.(v)]) : []);
     const smoke = n => crumple.has(n.geometry) && n.parent?.children.length === 3 && n.parent.children.every(c => crumple.has(c.geometry));
     // verre (transparent mais encore visible, opacité ≥ 0,5) : il porte ce qui est posé dessus (couvercle sur son bocal)
     const glass = m => [].concat(m).some(x => x && x.visible !== false && x.transparent && x.opacity >= .5 && x.opacity < .99 && !x.isShadowMaterial);
@@ -114,7 +116,29 @@ export async function contactsPage(cmd, o = {}) {
     // triangles en coordonnées du monde, rangés dans une grille XZ (requêtes de rayons verticaux)
     // axes des rayons : y (vertical, parité et appui), puis z et x pour la profondeur dans les murs et cartes debout
     const AX = [[0, 2, 1], [0, 1, 2], [1, 2, 0]];      // [u, v, h] : coordonnées du plan de la grille, coordonnée le long du rayon
+    // pièce mobile : sommets uniques, triangles et arêtes relevés une fois pour toutes ; à chaque image on ne fait que les déplacer
+    const TOPO = C.topo ??= new WeakMap();
+    function topo(g) {
+      const p = g.attributes.position; let L = TOPO.get(g); if (L && L.v === p.version) return L;
+      const idx = g.index, n = idx ? idx.count : p.count, seen = new Map(), P = [], I = new Uint32Array(n - n % 3), E = [], es = new Set();
+      for (let i = 0; i < I.length; i++) { const q = idx ? idx.getX(i) : i, x = p.getX(q), y = p.getY(q), z = p.getZ(q), key = Math.round(x * 2e4) + ',' + Math.round(y * 2e4) + ',' + Math.round(z * 2e4); let k = seen.get(key); if (k === undefined) { seen.set(key, k = P.length / 3); P.push(x, y, z); } I[i] = k; }
+      for (let i = 0; i < I.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const p0 = Math.min(I[i + a], I[i + b]), p1 = Math.max(I[i + a], I[i + b]), k = p0 * 1e7 + p1; if (p0 !== p1 && !es.has(k)) { es.add(k); E.push(p0, p1); } }
+      TOPO.set(g, L = { v: p.version, P: new Float32Array(P), I, E: new Uint32Array(E) }); return L;
+    }
+    function mobile(m) {
+      const L = topo(m.geometry), e = m.matrixWorld.elements, nP = L.P.length, W = new Float32Array(nP), T = new Float32Array(L.I.length * 3), box = new THREE.Box3(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], plus = [];
+      for (let i = 0; i < nP; i += 3) { const x = L.P[i], y = L.P[i + 1], z = L.P[i + 2]; for (let a = 0; a < 3; a++) { const v = e[a] * x + e[4 + a] * y + e[8 + a] * z + e[12 + a]; W[i + a] = v; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; } }
+      for (let i = 0, n = 0; i < L.I.length; i++) { const q = L.I[i] * 3; T[n++] = W[q]; T[n++] = W[q + 1]; T[n++] = W[q + 2]; }
+      for (let i = 0; i < L.E.length; i += 2) { const a = L.E[i] * 3, b = L.E[i + 1] * 3, dx = W[b] - W[a], dy = W[b + 1] - W[a + 1], dz = W[b + 2] - W[a + 2], l = Math.hypot(dx, dy, dz);
+        if (l > .008) for (let k = 1, nk = Math.min(40, Math.floor(l / .005)); k < nk; k++) plus.push(W[a] + dx * k / nk, W[a + 1] + dy * k / nk, W[a + 2] + dz * k / nk); }
+      const verts = new Float32Array(nP + plus.length); verts.set(W); verts.set(plus, nP); box.min.fromArray(lo); box.max.fromArray(hi);
+      return { T, nT: T.length / 9, box, lo, hi, grids: [], verts };
+    }
+    // décor : sommets rangés par x, pour ne lire que la tranche où se trouve la pièce
+    const parX = G => { const n = G.verts.length / 3, V0 = G.verts, o = Array.from({ length: n }, (_, i) => i).sort((a, b) => V0[3 * a] - V0[3 * b]), R = new Float32Array(3 * n); o.forEach((q, i) => { R[3 * i] = V0[3 * q]; R[3 * i + 1] = V0[3 * q + 1]; R[3 * i + 2] = V0[3 * q + 2]; }); G.verts = R; G.trie = true; return G; };
+    const debut = (G, x) => { if (!G.trie) return 0; let a = 0, b = G.verts.length / 3; while (a < b) { const c = a + b >> 1; if (G.verts[3 * c] < x) a = c + 1; else b = c; } return 3 * a; };
     function build(m, edges = false) {
+      if (edges && !m.isInstancedMesh) return mobile(m);
       const g = m.geometry, p = g.attributes.position, idx = g.index, nt = (idx ? idx.count : p.count) / 3 | 0;
       const inst = m.isInstancedMesh ? m.count : 1, T = new Float32Array(nt * inst * 9);
       let n = 0; const box = new THREE.Box3();
@@ -176,7 +200,7 @@ export async function contactsPage(cmd, o = {}) {
       return d;
     }
     const tol = O.tol, fMax = O.flotteMax;
-    const cached = m => { let G = C.cache.get(m); if (!G) C.cache.set(m, G = build(m)); return G; };
+    const cached = m => { let G = C.cache.get(m); if (!G) C.cache.set(m, G = parX(build(m))); return G; };
     for (let fi = o.i0; fi < Math.min(o.i1, C.frames.length); fi++) {
       const { t, k } = C.frames[fi];
       // livre à plusieurs pages : les feuilles du livre bougent d'une fenêtre à l'autre, le décor mis en cache aussi
@@ -231,8 +255,8 @@ export async function contactsPage(cmd, o = {}) {
         // 2. sommets des voisins dans la pièce mobile (un coin de marche dans un pied, un poteau dans une caisse)
         for (const q of nb) {
           const vs = q.G.verts; if (!q.b.intersectsBox(ub) || C.info.get(q.m).liq) continue;
-          for (let i = 0; i < vs.length; i += 3) {
-            const x = vs[i], y = vs[i + 1], z = vs[i + 2]; if (x < ub.min.x || x > ub.max.x || y < ub.min.y || y > ub.max.y || z < ub.min.z || z > ub.max.z) continue;
+          for (let i = debut(q.G, ub.min.x); i < vs.length; i += 3) {
+            const x = vs[i], y = vs[i + 1], z = vs[i + 2]; if (q.G.trie && x > ub.max.x) break; if (x < ub.min.x || x > ub.max.x || y < ub.min.y || y > ub.max.y || z < ub.min.z || z > ub.max.z) continue;
             for (const m of ms) { const b = dbox.get(m); if (x < b.min.x || x > b.max.x || y < b.min.y || y > b.max.y || z < b.min.z || z > b.max.z) continue; hit(q.m, depth(geo(m), x, y, z), x, y, z, true, m); }
           }
         }
@@ -278,9 +302,9 @@ export async function contactsPage(cmd, o = {}) {
     // présent à toutes ses images est un ancrage (tronc planté, axe dans son mur) : compté, pas signalé. Jamais pour un
     // pantin (userData.head) : un pantin immobile n'a pas plus le droit d'avoir les pieds dans une touffe.
     const travel = u => u.c0 ? Math.hypot(u.c1[0] - u.c0[0], u.c1[1] - u.c0[1], u.c1[2] - u.c0[2]) : 0, surPlace = u => travel(u) < .02;
-    let ancrages = 0; const pen = [];
+    let ancrages = 0; const pen = [], ancres = [];
     for (const r of C.pen.values()) {
-      if (r.u.every(x => surPlace(x) && !x.pantin) && (r.n >= .98 * Math.min(...r.u.map(u => u.vis)) || r.max < 2 * O.tol)) { ancrages++; continue; }   // et frôlements de décor qui ondule
+      if (r.u.every(x => surPlace(x) && !x.pantin) && (r.n >= .98 * Math.min(...r.u.map(u => u.vis)) || r.max < 2 * O.tol)) { ancrages++; ancres.push({ unit: r.u[0].label, piece: r.pc, cible: r.cible ?? r.u[1].label, mm: +(r.max * 1000).toFixed(1), at: r3(r.at) }); continue; }   // et frôlements de décor qui ondule
       pen.push({ piece: r.pc, unit: r.u[0].label, cible: r.cible ?? r.u[1].label, mobiles: r.u.length > 1, mm: +(r.max * 1000).toFixed(1), t: +r.t.toFixed(2), de: +r.t0.toFixed(2), a: +r.t1.toFixed(2), images: r.n, at: r3(r.at), inverse: r.rev });
     }
     pen.sort((x, y) => y.mm - x.mm);
@@ -293,6 +317,7 @@ export async function contactsPage(cmd, o = {}) {
       air.push({ unit: a.u.label, de: +r.t0.toFixed(2), a: +r.t1.toFixed(2), mm: +(r.max * 1000).toFixed(1), t: +r.t.toFixed(2), sur: r.sur, at: r3(r.at), jamaisPose: !a.touche });
     }
     air.sort((x, y) => y.mm - x.mm);
-    return { pen, air, ancrages, o: O };
+    ancres.sort((x, y) => y.mm - x.mm);
+    return { pen, air, ancrages, ancres, o: O };
   }
 }

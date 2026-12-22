@@ -14,8 +14,11 @@
 #   ./diorama publier <nom> --local <dossier>  → le copie dans une bibliothèque locale
 #   ./diorama leger <nom>               → budget mobile : le diorama dans le profil léger des téléphones
 #   ./diorama film <nom>                → apercu/film.mp4 : la boucle filmée, pour les appareils sans 3D (facultatif)
+#   ./diorama qualite <nom>             → TOUS les contrôles en une commande, un seul verdict : à passer avant de dire « fini »
+#   ./diorama casting <nom>             → chaque personnage, seul, sous quatre angles (frames/casting/)
 #   ./diorama contacts <nom>            → pièces mobiles qui traversent le décor ou flottent (calcul, pas à l'œil)
-#   ./diorama stills|sheet|loopcheck|audit|zcheck|camcheck|contacts|eval|video <nom> [options]   (voir moteur/capture.mjs)
+#   ./diorama decor <nom>               → le décor tient-il debout ? pièces sans appui, objets enfoncés l’un dans l’autre
+#   ./diorama stills|sheet|loopcheck|audit|zcheck|camcheck|contacts|decor|eval|video <nom> [options]   (voir moteur/capture.mjs)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 cmd=${1:-serve}; [ $# -gt 0 ] && shift
@@ -51,10 +54,7 @@ case "$cmd" in
     [ -n "$1" ] && [ -d "$here/dioramas/$1" ] || { echo "usage : ./diorama publier <nom> [--oui | --local <bibliothèque>]"; exit 1; }
     cd "$here/dioramas/$1"; shift
     node "$here/moteur/capture.mjs" publier-verifier || exit 1
-    echo "· audit…"; node "$here/moteur/capture.mjs" audit 2>&1 | grep -v 'status of 404' | tail -1 | grep -q '✔' || { echo "✘ audit : ./diorama audit pour le détail"; exit 1; }
-    echo "· loopcheck…"; node "$here/moteur/capture.mjs" loopcheck 2>&1 | grep -v 'status of 404' | tail -1 | grep -q '✔' || { echo "✘ boucle : ./diorama loopcheck pour le détail"; exit 1; }
-    echo "· contacts…"; node "$here/moteur/capture.mjs" contacts 2>&1 | grep -v 'status of 404' | tail -1 | grep -q '✔' || { echo "✘ contacts (pièces qui se traversent ou qui flottent) : ./diorama contacts <nom> pour le détail"; exit 1; }
-    echo "· budget mobile…"; node "$here/moteur/capture.mjs" leger 2>&1 | grep -v 'status of 404' | tail -1   # avertissement seulement
+    node "$here/moteur/capture.mjs" qualite || { echo "✘ non publié : corrige ce qui est en faute, puis relance"; exit 1; }
     exec node "$here/moteur/capture.mjs" publier-envoyer "$@" ;;
   lecteur)
     if [ -z "$1" ]; then for d in "$here"/dioramas/*/; do [ -f "$d/diorama.json" ] && (cd "$d" && node "$here/moteur/capture.mjs" lecteur); done; exit 0; fi ;;

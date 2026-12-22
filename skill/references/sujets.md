@@ -13,7 +13,7 @@ Choisis 4 options variées à proposer (en général au moins une par famille) ;
 | pyramide, tente, montagne, volcan | `foldedPeak` (patron en étoile) ; volcan = couches `contourHill` + panache `paperSmoke` |
 | navire | coque en deux cartes courbes + pont `flatPiece` + voiles en cartes cintrées qui se déroulent ; petits canots `paperBoat` |
 | fusée, locomotive, canon | cylindres de carton + anneaux `cardPiece`, rivets en `bradMat` |
-| foule | 10 à 30 `puppet` en `actor`, phases et départs décalés ; au loin, rangées de silhouettes `cardPiece` qui se dressent |
+| foule | 10 à 30 `puppet` en `actor`, phases et départs décalés ; au loin, `foule(x0, z0, x1, z1, { regarde: [x, z], t0 })` : un rang de spectateurs découpés, cheveux de dos et yeux de face |
 | mer, rivière, route, voie ferrée | `ribbon` (rouleau visible pendant le déroulé) |
 | fumée, poussière, nuage d'explosion | `paperSmoke`, disques de papier plus gros et plus nombreux |
 | feu | flammes en cartes `zigzag` orange et jaune empilées, `glowMat`, oscillation saccadée |

@@ -12,6 +12,9 @@
 //   ./diorama zcheck <nom>                                   → faces coplanaires qui se recouvrent (z-fighting)
 //   ./diorama eval <nom> --js 'world.children.length'        → évalue une expression dans la page (débogage ; `world`, `scene` disponibles)
 //   ./diorama camcheck <nom>                                 → caméra : vitesse, allers-retours, durée des plans
+//   ./diorama qualite <nom> [--p 4]                          → tous les contrôles en parallèle, un verdict, frames/qualite/ (voir moteur/qualite.mjs)
+//   ./diorama casting <nom>                                  → chaque personnage, seul, sous quatre angles
+//   ./diorama decor <nom>                                    → décor fixe : pièces sans appui, objets enfoncés l'un dans l'autre
 //   ./diorama contacts <nom>                                 → pièces mobiles qui entrent dans le décor (ou l'une dans l'autre) ou qui flottent
 //   ./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4
 // Les chemins --out sont relatifs au dossier du diorama.
@@ -27,7 +30,7 @@ import { registre, versionDev, figer, ecrireLecteur, changerMoteur, verifierMote
 
 const mode = process.argv[2] || 'serve';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const W = +arg('w', mode === 'leger' ? 412 : mode === 'contacts' ? 320 : 1280), H = +arg('h', mode === 'leger' ? 869 : mode === 'contacts' ? 180 : 720);   // leger : un téléphone tenu droit ; contacts : on calcule, on ne regarde pas
+const W = +arg('w', mode === 'leger' ? 412 : ['contacts', 'decor'].includes(mode) ? 320 : 1280), H = +arg('h', mode === 'leger' ? 869 : ['contacts', 'decor'].includes(mode) ? 180 : 720);   // leger : un téléphone tenu droit ; contacts : on calcule, on ne regarde pas
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');   // racine du projet (moteur, node_modules, dioramas)
 const sceneDir = process.cwd(), sceneRel = path.relative(root, sceneDir).split(path.sep).join('/');
 const hasScene = fs.existsSync(path.join(sceneDir, 'scene.js')) && !sceneRel.startsWith('..');
@@ -43,6 +46,7 @@ if (mode === 'figer') {
   try { const v = figer(root, arg('note', '')); console.log(`✔ moteur ${v} figé → moteur/versions/${v}/engine.js ; passe un diorama dessus : ./diorama moteur <nom> ${v}`); process.exit(0); }
   catch (e) { console.log('✘', e.message); process.exit(1); }
 }
+if (mode === 'qualite') { const { qualite } = await import('./qualite.mjs'); process.exit(await qualite(sceneDir, arg) ? 1 : 0); }      // tous les contrôles, un verdict
 if (mode === 'preparer') {          // appelé par ./diorama nouveau : identifiant, auteur, moteur courant, lecteur
   const f = path.join(sceneDir, 'diorama.json'), m = JSON.parse(fs.readFileSync(f, 'utf8'));
   m.id = path.basename(sceneDir); m.auteur = m.auteur || arg('auteur', 'auteur'); m.moteur = registre(root).courante;
@@ -126,15 +130,15 @@ else {
   page.on('pageerror', e => { console.log('[pageerror]', e.message); process.exit(1); });
   await page.setViewport({ width: Math.min(W, 1920), height: Math.min(H, 1080) });
   const debut = Date.now();
-  await page.goto(`http://localhost:${port}/${sceneRel}/index.html?capture&w=${W}&h=${H}${mode === 'leger' ? '&qualite=legere' : ''}${arg('cam') ? '&cam=' + arg('cam') : ''}${arg('flags') ? '&' + arg('flags') : ''}`);
+  await page.goto(`http://localhost:${port}/${sceneRel}/index.html?capture&w=${W}&h=${H}${mode === 'leger' ? '&qualite=legere' : ''}${arg('cam') ? '&cam=' + arg('cam') : ''}${mode === 'decor' ? '&origine' : ''}${arg('flags') ? '&' + arg('flags') : ''}`);
   await page.waitForFunction('window.ready === true', { timeout: 120000 });
   const D = await page.evaluate('window.DURATION');
-  const grab = (t, fmt = 'image/png', q) => page.evaluate((t, fmt, q) => { window.renderAt(t); window.renderAt(t); return document.querySelector('canvas').toDataURL(fmt, q); }, t, fmt, q);
+  const grab = (t, fmt = 'image/png', q, n = 0) => page.evaluate((t, fmt, q, n) => { window.renderAt(t); window.renderAt(t, n); return document.querySelector('canvas').toDataURL(fmt, q); }, t, fmt, q, n);
   const save = (url, f) => fs.writeFileSync(f, Buffer.from(url.split(',')[1], 'base64'));
 
   if (mode === 'stills') {
     const out = arg('out', 'frames'); fs.mkdirSync(out, { recursive: true });
-    for (const t of arg('times', '0').split(',').map(Number)) { save(await grab(t), path.join(out, `t${t.toFixed(2).padStart(6, '0')}.png`)); process.stdout.write(`${t} `); }
+    for (const t of arg('times', '0').split(',').map(Number)) { save(await grab(t, 'image/png', undefined, +arg('pose', 64)), path.join(out, `t${t.toFixed(2).padStart(6, '0')}.png`)); process.stdout.write(`${t} `); }
     console.log('→', out);
   } else if (mode === 'sheet') {
     const n = +arg('n', 12), cols = +arg('cols', 4), out = arg('out', 'frames/sheet.png');
@@ -184,7 +188,7 @@ else {
     const pages = await page.evaluate('window.__dbg?.pages?.length || 1');
     const tA = meta.affiche?.t ?? D * .45;
     if (meta.affiche?.cam) await page.goto(`http://localhost:${port}/${sceneRel}/index.html?capture&w=${W}&h=${H}&cam=${meta.affiche.cam}`), await page.waitForFunction('window.ready === true', { timeout: 120000 });
-    save(await grab(tA, 'image/jpeg', .88), path.join(out, 'affiche.jpg'));
+    save(await grab(tA, 'image/jpeg', .88, 96), path.join(out, 'affiche.jpg'));
     fs.writeFileSync(path.join(out, 'infos.json'), JSON.stringify({ duree: +D.toFixed(2), pages, affiche: tA, genere: new Date().toISOString().slice(0, 10) }, null, 1) + '\n');
     console.log(`✔ ${meta.id} → apercu/ (couverture, affiche à ${tA} s, ${pages} page(s), ${D.toFixed(1)} s)`);
   } else if (mode === 'coulisses') {
@@ -206,6 +210,8 @@ else {
     for (const [i, p] of pieces.entries()) {
       const fichier = `${String(i + 1).padStart(2, '0')}-${slug(p.nom)}.glb`, brut = Buffer.from(p.glb, 'base64');
       const doc = await io.readBinary(new Uint8Array(brut));
+      // les notes de travail du moteur (geometry.userData) n'ont rien à faire dans la pièce exportée ; seules celles des matériaux servent à l'atelier
+      for (const m of doc.getRoot().listMeshes()) { m.setExtras({}); for (const q of m.listPrimitives()) q.setExtras({}); }
       await doc.transform(dedup(), weld(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }), prune({ keepAttributes: true }));
       const fin = await io.writeBinary(doc);
       fs.writeFileSync(path.join(out, fichier), fin); avant += brut.length; apres += fin.length;
@@ -227,6 +233,7 @@ else {
     const num = k => arg(k) != null ? +arg(k) : undefined, mm = k => arg(k) != null ? +arg(k) / 1000 : undefined;
     const o = Object.fromEntries(Object.entries({ pas: num('pas'), de: num('de'), a: num('a'), page: num('page'), tol: mm('tol'), flotte: mm('flotte'), flotteMax: mm('flotte-max'), duree: num('duree'), sommets: num('sommets') }).filter(([, v]) => v !== undefined));
     const t0 = Date.now(), init = await page.evaluate(contactsPage, 'init', o);
+    if (init.horsJeu) { console.log(`✘ fenêtre hors du temps de jeu (${init.horsJeu}) : pendant l'ouverture et le pliage, tout se couche dans tout`); process.exit(1); }
     console.log(`fenêtre ${init.wins.map(w => `${w.t0}–${w.t1} s${init.wins.length > 1 ? ` (page ${w.page})` : ''}`).join(', ')} · ${init.frames} images · ${init.mobiles} pièce(s) mobile(s), ${init.decor} maillages de décor`);
     if (process.argv.includes('--liste')) init.unites.forEach(u => console.log('  · ' + u));
     const lot = +arg('lot', 20);
@@ -240,10 +247,37 @@ else {
     for (const p of r.pen.slice(0, max)) console.log(`  ✘ ${p.t.toFixed(2)} s  ${p.unit}${p.piece ? ` (pièce ${p.piece})` : ''}  ${p.mobiles ? '↔' : p.inverse ? 'est percé par' : 'entre dans'}  ${p.cible}  : ${p.mm} mm  (${p.images} image(s), ${p.de}–${p.a} s, vers ${p.at.join(', ')})`);
     if (r.ancrages) console.log(`  · ${r.ancrages} ancrage(s) ignoré(s) : pièces animées sur place, en contact à toutes leurs images (tronc planté, axe dans son mur) ou qui se frôlent de moins de ${2 * r.o.tol * 1000} mm`);
     if (r.pen.length > max) console.log(`  … ${r.pen.length - max} autre(s) : --tout`);
+    if (process.argv.includes('--ancrages')) for (const p of r.ancres) console.log(`    ⚓ ${p.unit}${p.piece ? ` (pièce ${p.piece})` : ''}  dans  ${p.cible}  : ${p.mm} mm  (vers ${p.at.join(', ')})`);   // à relire : une lanterne prise dans un toit se cache ici
     for (const f of r.air.slice(0, max)) console.log(`  ✘ ${f.de.toFixed(2)}–${f.a.toFixed(2)} s  ${f.unit}  flotte jusqu'à ${f.mm} mm au-dessus de  ${f.sur}  (pire à ${f.t} s, vers ${f.at.join(', ')})${f.jamaisPose ? '  · jamais posé' : ''}`);
     const n = r.pen.length + r.air.length; if (n) process.exitCode = 1;
     console.log(n ? `✘ ${r.pen.length} interpénétration(s) au-delà de ${r.o.tol * 1000} mm, ${r.air.length} pièce(s) qui flottent (> ${r.o.flotte * 1000} mm pendant ${r.o.duree} s) — ${((Date.now() - t0) / 1000).toFixed(0)} s`
       : `✔ aucun contact : rien n'entre de plus de ${r.o.tol * 1000} mm, rien ne flotte (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+  } else if (mode === 'mesure') {
+    const { mesurePage } = await import('./mesure.mjs'), r = await page.evaluate(mesurePage), out = arg('out'); if (out) fs.writeFileSync(out, JSON.stringify(r)); else console.log(JSON.stringify(r));
+  } else if (mode === 'casting') {
+    // tous les personnages du livre, seuls, sous quatre angles (voir moteur/casting.mjs)
+    const { castingPage } = await import('./casting.mjs'), fic = arg('essai');
+    const L = await page.evaluate(castingPage, { essai: fic ? JSON.parse(fs.readFileSync(fic, 'utf8')) : null }), dir = arg('out', 'frames/casting'); fs.mkdirSync(dir, { recursive: true });
+    for (const [i, x] of L.entries()) save(x.image, path.join(dir, `${String(i).padStart(2, '0')}.jpg`));
+    console.log(L.map((x, i) => `  ${String(i).padStart(2, '0')}  ${x.nom}`).join('\n')); console.log(`✔ ${L.length} personnage(s) → ${dir} (face, trois quarts, profil, dos)`);
+  } else if (mode === 'decor') {
+    // le décor fixe tient-il ? pièces qui ne touchent rien, objets enfoncés l'un dans l'autre (voir moteur/decor.mjs)
+    const { decorPage } = await import('./decor.mjs'), t0 = Date.now();
+    const pages = await page.evaluate(async () => { const E = await import('diorama'), S = window.SLOW || 1; return E.pagesTL().map(p => (p.build[1] + p.press[0]) / 2 * S); });
+    let nf = 0, np = 0; const max = process.argv.includes('--tout') ? Infinity : 30;
+    for (const [i, tm] of pages.entries()) {
+      if (arg('page') && +arg('page') !== i + 1) continue;
+      const o = { t: arg('at') ? +arg('at') : tm, page: i + 1 }; if (arg('jeu')) o.jeu = +arg('jeu') / 1000; if (arg('tol')) o.tol = +arg('tol') / 1000;
+      const r = await page.evaluate(decorPage, o); const mob = r.flottent.filter(f => f.mobile); r.flottent = r.flottent.filter(f => !f.mobile); nf += r.total; np += r.pen.length;
+      console.log(`${pages.length > 1 ? `page ${i + 1}, ` : ''}${o.t.toFixed(1)} s · ${r.ilots} morceaux de papier`);
+      for (const f of r.flottent.slice(0, max)) console.log(`  ✘ flotte   ${f.lab}  ${f.n} morceau(x), ${f.taille.join(' × ')} mm, vers ${f.at.join(', ')}  · ${f.mm ? `à moins de ${f.mm} mm du reste` : 'rien à moins de 60 mm'}${f.fois > 1 ? `  (× ${f.fois})` : ''}  · chute ${f.chute} mm  ${f.src}`);
+      if (process.argv.includes('--mobiles')) for (const f of mob) console.log(`  · en vol   ${f.lab}  ${f.taille.join(' × ')} mm, vers ${f.at.join(', ')}${f.fois > 1 ? `  (× ${f.fois})` : ''}`);
+      if (r.flottent.length > max) console.log(`  … ${r.flottent.length - max} autre(s) : --tout`);
+      for (const p of r.pen.slice(0, max)) console.log(`  ✘ enfoncé  ${p.a} ↔ ${p.b}  : ${p.max} mm vers ${p.at.join(', ')} (${p.n} points)  ${p.src}`);
+      if (r.pen.length > max) console.log(`  … ${r.pen.length - max} autre(s) : --tout`);
+    }
+    if (nf + np) process.exitCode = 1;
+    console.log(nf + np ? `✘ décor : ${nf} pièce(s) sans appui, ${np} paire(s) d'objets enfoncés (${((Date.now() - t0) / 1000).toFixed(0)} s)` : `✔ décor : tout tient, rien n'est enfoncé (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   } else if (mode === 'camcheck') {
     // Mesure la caméra en temps RÉEL (lecteur à 30 i/s). Un plan = intervalle entre deux coupes franches.
     const maxDeg = +arg('maxdeg', 12), maxRel = +arg('maxrel', .3), minShot = +arg('minshot', 2);
@@ -308,7 +342,7 @@ else {
       '-pix_fmt', 'yuv420p', '-r', String(fps), '-an', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
     const N = Math.round(D * fps), t0 = Date.now();
     for (let i = 0; i < N; i++) {
-      const buf = Buffer.from((await grab(i / fps, 'image/jpeg', .95)).split(',')[1], 'base64');
+      const buf = Buffer.from((await grab(i / fps, 'image/jpeg', .95, +arg('pose', 24))).split(',')[1], 'base64');
       if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
       if (i % fps === 0) { const el = (Date.now() - t0) / 1000; console.log(`image ${i}/${N}  ${(i / el || 0).toFixed(1)} i/s`); }
     }
@@ -321,8 +355,8 @@ else {
     }
     console.log('→', out, `${(fs.statSync(out).size / 1048576).toFixed(1)} Mo`, ((Date.now() - t0) / 60000).toFixed(1), 'min');
   }
-  await browser.close();
-  server.close();
+  await Promise.race([browser.close(), new Promise(ok => setTimeout(ok, 5000))]);      // il arrive que Chrome ne réponde plus à la fermeture
+  server.close(); setTimeout(() => process.exit(process.exitCode || 0), 300);
 }
 
 // exécutée dans la page du diorama (Chrome headless) : voir le mode « coulisses »

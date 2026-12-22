@@ -4,7 +4,7 @@ Référence : un court métrage en stop-motion de papier découpé, filmé en ma
 
 ## Les quatre actes de la boucle
 
-1. **Le livre** (≈ 0–6 s) : un livre toilé, fermé, repose sur une table de feutre sombre sous un projecteur ; titre, filets et emblème dorés en relief. La couverture bascule en arrière (papier de garde imprimé), la page de titre tourne (gravure du lieu), puis la double page se dresse à 90° : la page du ciel debout, la page du sol à plat avec la pièce de sol déjà collée. Soleil et nuages sortent de la page du ciel sur leurs languettes, avec un rebond de carton.
+1. **Le livre** (≈ 0–6 s) : un livre toilé, fermé, repose sur une table de noyer sous un projecteur ; titre, filets et emblème dorés en relief. La couverture bascule en arrière (papier de garde imprimé), la page de titre tourne (gravure du lieu), puis la double page se dresse à 90° : la page du ciel debout, la page du sol à plat avec la pièce de sol déjà collée. Soleil et nuages sortent de la page du ciel sur leurs languettes, avec un rebond de carton.
 2. **La fabrication** (≈ 6–15 s) : une seconde couche de sol se pose. Puis, en cascade et en décalé :
    - les couches de collines tombent ;
    - les patrons de montagnes tombent en fleur et se referment ;
@@ -68,7 +68,7 @@ il paraît tombé de nulle part.
 
 ## Échelle (identique à paper-world)
 
-- Page de sol 12,4 × 9 (reliure en z = −4,6) ; le décor tient dans un ovale d'environ 9 × 6,3. Pantin ≈ 0,15 (1 unité ≈ 12 m). Maison 0,3 × 0,3 × 0,22. Arbre 0,3 à 0,6.
+- Page de sol 12,4 × 9 (reliure en z = −4,6) ; les objets hauts tiennent dans un ovale d'environ 9 × 6,3, le sol ou la mer va jusqu'à 11 × 7,4 (sinon un paysage laisse des bords vides). Pantin ≈ 0,15 (1 unité ≈ 12 m). Maison 0,3 × 0,3 × 0,22. Arbre 0,3 à 0,6.
 - Épaisseurs : sol 0,014, couches de colline 0,045, murs 0,011, cartes debout 0,006, pantins 0,0045. Aucune pièce plus fine que 0,002.
 
 ## Palette
@@ -88,6 +88,10 @@ il paraît tombé de nulle part.
 
 ## Caméra
 
+- **Cadrer sans montrer le noir de la table** : la focale couvre 34° en hauteur et 57° en largeur ; à la distance d, l'image est large de 1,1 × d. Au plan du ciel (z = −4,6), elle doit rester dans x ±6,2. Vise donc droit devant, ou à moins de 15–20° de côté quand la caméra est près du bord de la page ; pour montrer un objet du bord, place la caméra de l'autre côté et regarde vers le centre. `qualite` donne la part du cadre hors du décor.
+- **Le sujet d'abord** : pour chaque plan, note qui on doit voir. Son visage est dans le cadre, devant tout le reste, entier du début à la fin. Le héros a au moins un plan où il occupe le tiers de la hauteur.
+- **Une histoire finit sur une rencontre** : si deux personnages se cherchent, le dernier plan les montre ensemble.
+
 Pense en **monteur de cinéma**, pas en drone. Le film est un **découpage en plans** (`run({ shots })`) :
 `{ t: [a, b], from: [pos, cible], to: [pos, cible], ease }`. Entre deux plans, une **coupe franche** ; un plan dont `from` reprend le `to` précédent s'enchaîne sans coupe (l'ouverture du livre, le recul final).
 
@@ -100,6 +104,14 @@ Pense en **monteur de cinéma**, pas en drone. Le film est un **découpage en pl
 - Page qui se tourne : un plan de profil (x ≈ 10) pour voir le décor se coucher, qui finit à `TL.read[0]` ; `livre.ending` prend la suite (texte de face, gravure, recul jusqu'au livre fermé cadré comme à t = 0).
 - La cible de chaque plan est le sujet : le bokeh fait la mise au point dessus.
 - `./diorama camcheck <nom>` juge chaque plan (vitesse, changements de sens, durée) ; vérifie aussi un `stills` au début, au milieu et à la fin de chaque plan : le sujet doit y être.
+
+## Personnages
+
+- **Une silhouette, un rôle** : à 15 cm de haut, on reconnaît quelqu'un à son chapeau, sa carrure et sa couleur dominante. Le personnage principal porte la couleur la plus franche de la scène, que personne d'autre ne porte.
+- **Une foule n'est pas un clone** : varie l'âge, la corpulence, la coiffure et l'expression autant que les couleurs ; un enfant, un vieillard et une personne ronde suffisent à la rendre vivante.
+- **L'expression suit l'action** : `attentif` pour qui regarde, `surpris` au moment fort, `severe` pour un garde. Le même sourire partout vide la scène.
+- **Le costume est daté** : vérifie coiffures, chapeaux et longueur des vêtements dans la documentation, pas de mémoire.
+- **Chacun regarde quelque chose** : `face` vise l'événement, un voisin ou son outil, jamais le vide.
 
 ## Animation
 
