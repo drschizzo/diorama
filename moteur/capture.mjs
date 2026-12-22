@@ -16,6 +16,7 @@
 //   ./diorama casting <nom>                                  → chaque personnage, seul, sous quatre angles
 //   ./diorama decor <nom>                                    → décor fixe : pièces sans appui, objets enfoncés l'un dans l'autre
 //   ./diorama contacts <nom>                                 → pièces mobiles qui entrent dans le décor (ou l'une dans l'autre) ou qui flottent
+//   ./diorama fluidite <nom> [--legere]                      → ce qui gèlerait la lecture (compilation, envoi, création, image > 50 ms)
 //   ./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4
 // Les chemins --out sont relatifs au dossier du diorama.
 import http from 'node:http';
@@ -30,7 +31,7 @@ import { registre, versionDev, figer, ecrireLecteur, changerMoteur, verifierMote
 
 const mode = process.argv[2] || 'serve';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const W = +arg('w', mode === 'leger' ? 412 : ['contacts', 'decor'].includes(mode) ? 320 : 1280), H = +arg('h', mode === 'leger' ? 869 : ['contacts', 'decor'].includes(mode) ? 180 : 720);   // leger : un téléphone tenu droit ; contacts : on calcule, on ne regarde pas
+const W = +arg('w', mode === 'leger' ? 412 : ['contacts', 'decor', 'fluidite'].includes(mode) ? 320 : 1280), H = +arg('h', mode === 'leger' ? 869 : ['contacts', 'decor', 'fluidite'].includes(mode) ? 180 : 720);   // leger : un téléphone tenu droit ; contacts : on calcule, on ne regarde pas
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');   // racine du projet (moteur, node_modules, dioramas)
 const sceneDir = process.cwd(), sceneRel = path.relative(root, sceneDir).split(path.sep).join('/');
 const hasScene = fs.existsSync(path.join(sceneDir, 'scene.js')) && !sceneRel.startsWith('..');
@@ -129,8 +130,15 @@ else {
   page.on('console', m => { if (m.type() !== 'debug') console.log('[page]', m.text()); });
   page.on('pageerror', e => { console.log('[pageerror]', e.message); process.exit(1); });
   await page.setViewport({ width: Math.min(W, 1920), height: Math.min(H, 1080) });
+  const qual = mode === 'leger' || process.argv.includes('--legere') ? 'légère' : 'haute';
+  if (mode === 'fluidite') await page.evaluateOnNewDocument(() => {
+    const P = WebGL2RenderingContext.prototype, F = window.__fluide = { on: false, t: 0, prog: [], tex: [], vivants: {} }, lie = P.linkProgram;
+    P.linkProgram = function (g) { if (F.on) F.prog.push(F.t); return lie.call(this, g); };
+    for (const m of ['texImage2D', 'texSubImage2D']) { const o = P[m]; P[m] = function (...a) { if (F.on) { const i = a.find(x => x && typeof x === 'object' && (x.byteLength || x.width)), n = i ? (i.byteLength || i.width * i.height * 4) / 1e6 : 0; if (n > .3) F.tex.push([F.t, n]); } return o.apply(this, a); }; }
+    for (const [k, nom] of [['Buffer', 'tampon(s)'], ['Texture', 'texture(s)'], ['Program', 'programme(s)'], ['Framebuffer', 'cible(s)']]) { F.vivants[nom] = 0; const c = P['create' + k], d = P['delete' + k]; P['create' + k] = function () { F.vivants[nom]++; return c.call(this); }; P['delete' + k] = function (x) { if (x) F.vivants[nom]--; return d.call(this, x); }; }
+  });
   const debut = Date.now();
-  await page.goto(`http://localhost:${port}/${sceneRel}/index.html?capture&w=${W}&h=${H}${mode === 'leger' ? '&qualite=legere' : ''}${arg('cam') ? '&cam=' + arg('cam') : ''}${mode === 'decor' ? '&origine' : ''}${arg('flags') ? '&' + arg('flags') : ''}`);
+  await page.goto(`http://localhost:${port}/${sceneRel}/index.html?capture&w=${W}&h=${H}${qual === 'légère' ? '&qualite=legere' : ''}${arg('cam') ? '&cam=' + arg('cam') : ''}${mode === 'decor' ? '&origine' : ''}${arg('flags') ? '&' + arg('flags') : ''}`);
   await page.waitForFunction('window.ready === true', { timeout: 120000 });
   const D = await page.evaluate('window.DURATION');
   const grab = (t, fmt = 'image/png', q, n = 0) => page.evaluate((t, fmt, q, n) => { window.renderAt(t); window.renderAt(t, n); return document.querySelector('canvas').toDataURL(fmt, q); }, t, fmt, q, n);
@@ -252,6 +260,21 @@ else {
     const n = r.pen.length + r.air.length; if (n) process.exitCode = 1;
     console.log(n ? `✘ ${r.pen.length} interpénétration(s) au-delà de ${r.o.tol * 1000} mm, ${r.air.length} pièce(s) qui flottent (> ${r.o.flotte * 1000} mm pendant ${r.o.duree} s) — ${((Date.now() - t0) / 1000).toFixed(0)} s`
       : `✔ aucun contact : rien n'entre de plus de ${r.o.tol * 1000} mm, rien ne flotte (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+  } else if (mode === 'fluidite') {
+    // ce qui arrête l'image en pleine lecture : un shader compilé, une texture envoyée à la carte, une mémoire qui gonfle.
+    // La cadence moyenne ne le montre pas, et une carte rapide le cache : on compte donc ces travaux au lieu de les chronométrer.
+    const r = await page.evaluate(async () => {
+      if (!window.prechauffer) return { vieux: true };
+      const t0 = performance.now(); await prechauffer(); const ms = Math.round(performance.now() - t0), F = window.__fluide; F.on = true;
+      const lent = [], duree = t => { const a = performance.now(); renderAt(t); return performance.now() - a; };
+      for (let t = 0; t < DURATION; t += .16) { F.t = t; const d = duree(t); if (d > 50) lent.push([t, d]); }
+      const pire = lent.sort((a, b) => b[1] - a[1]).slice(0, 12).map(([t, d]) => [t, Math.min(d, duree(t), duree(t), duree(t))]).filter(x => x[1] > 50);      // lente à chaque fois, pas une seule
+      const v = { ...F.vivants }; F.on = false; for (let t = 0; t < DURATION; t += .4) renderAt(t);
+      return { ms, pire, prog: F.prog, tex: F.tex, fuite: Object.entries(F.vivants).filter(([k, n]) => n > v[k]).map(([k, n]) => `${n - v[k]} ${k} de plus à chaque boucle`) };
+    });
+    const e = r.vieux ? ['moteur antérieur à 2.2.1 : il compile ses shaders pendant la lecture → ./diorama moteur <nom> <version récente>']
+      : [...r.prog.slice(0, 8).map(t => `shader compilé à ${t.toFixed(1)} s, en pleine lecture → pas de matière ni de lampe créée ou de needsUpdate dans onUpdate`), ...r.tex.slice(0, 8).map(([t, m]) => `texture de ${m.toFixed(1)} Mo envoyée à ${t.toFixed(1)} s → la dessiner à la construction, pas dans onUpdate`), ...r.pire.slice(0, 6).map(([t, d]) => `image à ${t.toFixed(1)} s : ${Math.round(d)} ms de calcul (20 images par seconde au plus) → une boucle trop longue dans onUpdate, ou piedsPoses sur trop de monde`), ...r.fuite.map(f => `mémoire : ${f} → rien ne se crée dans onUpdate`)];
+    for (const l of e) console.log('  ✘', l); console.log(e.length ? `✘ ${e.length} arrêt(s) possible(s) en lecture` : `✔ rien ne se compile ni ne se charge en lecture (${qual}, préparation ${(r.ms / 1000).toFixed(1)} s)`); await browser.close(); process.exit(e.length ? 1 : 0);
   } else if (mode === 'mesure') {
     const { mesurePage } = await import('./mesure.mjs'), r = await page.evaluate(mesurePage), out = arg('out'); if (out) fs.writeFileSync(out, JSON.stringify(r)); else console.log(JSON.stringify(r));
   } else if (mode === 'casting') {

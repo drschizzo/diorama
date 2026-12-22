@@ -17,7 +17,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Version du moteur. Une version figée (moteur/versions/<x.y.z>/) ne change plus jamais ; pour engine.js, c'est la
 // prochaine version à figer : augmente-la (ajout de brique → mineure, changement de rendu → majeure) avant ./diorama figer.
-export const VERSION = '2.2.0';
+export const VERSION = '2.2.1';
 
 export { THREE };
 export const params = new URLSearchParams(location.search);
@@ -212,12 +212,12 @@ if (!LEGER) {
       float z = c.z + biais, phi = ( pwBruit( gl_FragCoord.xy ) + pwPhase ) * 6.2831853, r = - rayon;
       if ( rayon > 0. ) {
         float cherche = rayon * .055, somme = 0., n = 0.;
-        for ( int i = 0; i < ${NB}; i ++ ) { vec2 o = pwDisque( i, ${NB}., phi ); o *= length( o ) * cherche; float d = texture2D( carte, c.xy + o ).r; if ( d < z + dot( o, pente ) ) { somme += d; n ++; } }
+        for ( int i = 0; i < ${NB}; i ++ ) { vec2 o = pwDisque( i, ${NB}., phi ); o *= length( o ) * cherche; float d = textureLod( carte, c.xy + o, 0. ).r; if ( d < z + dot( o, pente ) ) { somme += d; n ++; } }
         if ( n < .5 ) return 1.;
         r = clamp( ( z - somme / n ) * rayon, rayon * .0004, cherche );
       }
       float s = 0.;
-      for ( int i = 0; i < ${NF}; i ++ ) { vec2 o = pwDisque( i, ${NF}., phi ) * r; s += step( z + dot( o, pente ), texture2D( carte, c.xy + o ).r ); }
+      for ( int i = 0; i < ${NF}; i ++ ) { vec2 o = pwDisque( i, ${NF}., phi ) * r; s += step( z + dot( o, pente ), textureLod( carte, c.xy + o, 0. ).r ); }
       return s / ${NF}.;
     }
     #if NUM_DIR_LIGHT_SHADOWS > 1
@@ -666,7 +666,13 @@ export const group = (parent = world) => { const g = new THREE.Group(); parent.a
 
 // ================================================================ animation
 const updaters = [];
-export const onUpdate = f => { f.pg = curPage; updaters.push(f); };
+// une animation créée pendant une animation se rejouerait en double, puis en triple… à chaque image : le livre ralentit
+// jusqu'à geler. C'est une faute (actor, piedsPoses, outil, liveRope… s'appellent à la construction, jamais dans onUpdate).
+let enJeu = false, prevenu = false;
+export const onUpdate = f => {
+  if (enJeu) { const m = 'onUpdate (ou actor, piedsPoses, outil…) appelé dans une animation : à sortir de onUpdate, sinon le livre gèle'; if (CAPTURE) throw new Error(m); if (!prevenu) { prevenu = true; console.warn('⚠ ' + m); } return; }
+  f.pg = curPage; updaters.push(f);
+};
 export let blockers = [];      // cercles {x, z, r} évités par les éléments éparpillés (arbres, herbes)
 export const isFree = (x, z, pad = 0) => !blockers.some(b => Math.hypot(x - b.x, z - b.z) < b.r + pad);
 
@@ -1259,8 +1265,11 @@ function setPageCtx(k) {
 }
 // rejoue toutes les animations à l'instant t, chacune dans le contexte de sa page
 function runUpdaters(t) {
-  if (PAGES.length === 1) for (const f of updaters) f(t);
-  else for (const f of updaters) { if (f.pg !== curPage) setPageCtx(f.pg); f(t); }
+  enJeu = true;
+  try {
+    if (PAGES.length === 1) for (const f of updaters) f(t);
+    else for (const f of updaters) { if (f.pg !== curPage) setPageCtx(f.pg); f(t); }
+  } finally { enJeu = false; }
   jupes();
 }
 export function contourHill(cx, cz, R0, L, cols, t0, { step = .046, stretch = 1.3, torn = false } = {}) {
@@ -1278,6 +1287,26 @@ export function contourHill(cx, cz, R0, L, cols, t0, { step = .046, stretch = 1.
 function insidePoly(x, z, pts) {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside; }
+  return inside;
+}
+// la même réponse, pour le rendu : les côtés du contour sont rangés par tranche de z, et on ne lit que ceux de la tranche du
+// point. Un bord déchiré compte des centaines de côtés, et des milliers de points de semelle l'interrogent à chaque image.
+const TRANCHES = new WeakMap();
+function dansContour(x, z, pts) {
+  let T = TRANCHES.get(pts);
+  if (!T || T.n !== pts.length) {
+    let z0 = Infinity, z1 = -Infinity; for (const [, b] of pts) { if (b < z0) z0 = b; if (b > z1) z1 = b; }
+    const n = pts.length, N = Math.max(1, Math.min(1024, n)), inv = z1 > z0 ? N / (z1 - z0) : 0, L = Array.from({ length: N }, () => []);
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j]; if (zi === zj) continue;
+      const a = Math.max(0, Math.floor((Math.min(zi, zj) - z0) * inv) - 1), b = Math.min(N - 1, Math.floor((Math.max(zi, zj) - z0) * inv) + 1);
+      for (let k = a; k <= b; k++) L[k].push(xi, zi, xj, zj);
+    }
+    T = { n, z0, z1, inv, N, L: L.map(l => new Float64Array(l)) }; TRANCHES.set(pts, T);
+  }
+  if (!(z >= T.z0 && z <= T.z1)) return false;
+  const e = T.L[Math.min(T.N - 1, Math.floor((z - T.z0) * T.inv))]; let inside = false;
+  for (let k = 0; k < e.length; k += 4) { const zi = e[k + 1], zj = e[k + 3]; if ((zi > z) !== (zj > z) && x < (e[k + 2] - e[k]) * (z - zi) / (zj - zi) + e[k]) inside = !inside; }
   return inside;
 }
 // hauteur du sol en (x, z) : sommet de la couche de colline la plus haute
@@ -1321,15 +1350,15 @@ function groundCase(x, z, sous = -1) {
     l = hillLayers.filter(h => { inBox(h, 0, 0); const b = h._bb; return b.x1 >= x0 && b.x0 <= x1 && b.z1 >= z0 && b.z0 <= z1; }).sort((a, b) => b.top - a.top);
     // une couche dont aucun bord ne passe dans la case la couvre toute ou pas du tout : décidé une fois pour toutes, sans polygone à tester
     const bord = pts => { for (let q = 0, n = pts.length; q < n; q++) { const [ax, az] = pts[q], [bx, bz] = pts[(q + 1) % n]; if (Math.min(ax, bx) <= x1 && Math.max(ax, bx) >= x0 && Math.min(az, bz) <= z1 && Math.max(az, bz) >= z0) return true; } return false; }, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2, L = [];
-    for (const h of l) { if (bord(h.pts) || h.hole && bord(h.hole)) { L.push({ h, top: h.top, plein: false }); continue; } if (!insidePoly(xm, zm, h.pts) || h.hole && insidePoly(xm, zm, h.hole)) continue; L.push({ h, top: h.top, plein: true }); if (h.top >= G) break; }
+    for (const h of l) { if (bord(h.pts) || h.hole && bord(h.hole)) { L.push({ h, top: h.top, plein: false }); continue; } if (!dansContour(xm, zm, h.pts) || h.hole && dansContour(xm, zm, h.hole)) continue; L.push({ h, top: h.top, plein: true }); if (h.top >= G) break; }
     l = L; m.set(k, l);
   }
-  for (const { h, top, plein } of l) if (top <= sous) break; else if (plein || inBox(h, x, z) && insidePoly(x, z, h.pts) && !(h.hole && insidePoly(x, z, h.hole))) { if (h.top >= G) return h.top; return Math.max(h.top, solSeul(x, z)); }
+  for (const { h, top, plein } of l) if (top <= sous) break; else if (plein || inBox(h, x, z) && dansContour(x, z, h.pts) && !(h.hole && dansContour(x, z, h.hole))) { if (h.top >= G) return h.top; return Math.max(h.top, solSeul(x, z)); }
   return G <= sous ? -1 : solSeul(x, z);
 }
 // comme groundAt, mais répond −1 dès que rien ici ne dépasse la hauteur sous : pour un point du corps déjà au-dessus de tout
 export const solSous = (x, z, sous) => enRendu ? groundCase(x, z, sous) : groundAt(x, z);
-const dansCouche = (q, x, z) => inBox(q, x, z) && insidePoly(x, z, q.pts);
+const dansCouche = (q, x, z) => inBox(q, x, z) && (enRendu ? dansContour : insidePoly)(x, z, q.pts);
 const solSeul = (x, z) => { const s = hillLayers.sol; return !s || (s.second && dansCouche(s.second, x, z)) ? G : dansCouche(s.base, x, z) ? G - .008 : .002; };
 export function groundAt(x, z) {
   if (enRendu) return groundCase(x, z);
@@ -2722,7 +2751,7 @@ const LUMIERE = { jour: 0 };
 const PLEIN = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 // profondeur → distance le long de l'axe de la caméra ; position en repère caméra
 const GLSL_PROF = `uniform sampler2D tProf; uniform vec2 plans; uniform vec2 tan2;
-  float distance_( vec2 uv ){ float d=texture2D(tProf,uv).r; return plans.x*plans.y/(plans.y-d*(plans.y-plans.x)); }
+  float distance_( vec2 uv ){ float d=textureLod(tProf,uv,0.).r; return plans.x*plans.y/(plans.y-d*(plans.y-plans.x)); }
   vec3 pos( vec2 uv, float z ){ return vec3((uv*2.-1.)*tan2*z,-z); }
   float bruit( vec2 p ){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }`;
 const passe = (uniforms, fragmentShader) => new THREE.ShaderMaterial({ uniforms: { tProf: { value: null }, plans: { value: new THREE.Vector2() }, tan2: { value: new THREE.Vector2() }, ...uniforms },
@@ -2785,7 +2814,7 @@ class ScenePass extends Pass {
       void main(){ float z=distance_(vUv), gx=distance_(vUv+vec2(pas.x,0.))-distance_(vUv-vec2(pas.x,0.)), gy=distance_(vUv+vec2(0.,pas.y))-distance_(vUv-vec2(0.,pas.y));
         vec2 pente=vec2(abs(gx)<z*.05?gx*.5:0.,abs(gy)<z*.05?gy*.5:0.); vec4 s=vec4(0.); float w=0.;
         for(int i=-2;i<=2;i++) for(int j=-2;j<=2;j++){ vec2 o=vec2(i,j)*ecart; vec2 uv=vUv+o*pas; float zs=distance_(uv);
-          float k=exp(-.35*float(i*i+j*j))*exp(-abs(zs-z-dot(o,pente))/(z*.006)); s+=texture2D(tGI,uv)*k; w+=k; }
+          float k=exp(-.35*float(i*i+j*j))*exp(-abs(zs-z-dot(o,pente))/(z*.006)); s+=textureLod(tGI,uv,0.)*k; w+=k; }
         gl_FragColor=s/max(w,1e-5); }`);
     this.compose = passe({ tCouleur: { value: null }, tGI: { value: null }, pasGI: { value: new THREE.Vector2() }, force: { value: FORCE_REBOND } }, `
       uniform sampler2D tCouleur, tGI; uniform vec2 pasGI; uniform float force;
@@ -2793,7 +2822,7 @@ class ScenePass extends Pass {
         float z=distance_(vUv);
         if(z<plans.y*.6){
           vec2 b=vUv/pasGI-.5, f=fract(b), o=(floor(b)+.5)*pasGI; vec4 g=vec4(0.); float w=0.;
-          for(int i=0;i<4;i++){ vec2 q=vec2(i&1,i>>1), uv=o+q*pasGI; float k=mix(1.-f.x,f.x,q.x)*mix(1.-f.y,f.y,q.y)+.001; k*=1./(1e-3+abs(distance_(uv)-z)/z); g+=texture2D(tGI,uv)*k; w+=k; }
+          for(int i=0;i<4;i++){ vec2 q=vec2(i&1,i>>1), uv=o+q*pasGI; float k=mix(1.-f.x,f.x,q.x)*mix(1.-f.y,f.y,q.y)+.001; k*=1./(1e-3+abs(distance_(uv)-z)/z); g+=textureLod(tGI,uv,0.)*k; w+=k; }
           g/=w; float mx=max(c.r,max(c.g,c.b)); vec3 alb=min(vec3(1.),c.rgb/max(mx,1e-4)*clamp(c.a,0.,1.));
           float a=g.a; vec3 ao=max(vec3(a),((a*(2.0404*alb-.3324)-(4.7951*alb-.6417))*a+(2.7552*alb+.6903))*a);     // rebonds multiples : un papier clair ne devient pas gris
           c.rgb=c.rgb*mix(vec3(1.),ao,.9)+alb*g.rgb*force;
@@ -2860,9 +2889,9 @@ class FlouPass extends Pass {
     this.prep = passe({ ...this.uniforms, tCouleur: { value: null } }, COC + 'uniform sampler2D tCouleur; void main(){ gl_FragColor=vec4(min(texture2D(tCouleur,vUv).rgb,vec3(12.)),coc(distance_(vUv))); }');
     this.flou = passe({ tPrep: { value: null } }, `uniform sampler2D tPrep;
       void main(){ vec4 c=texture2D(tPrep,vUv); float asp=tan2.x/tan2.y, phi=bruit(gl_FragCoord.xy)*6.2831853, R=0.;
-        for(int i=0;i<8;i++){ float a=float(i)*.7854; R=max(R,-texture2D(tPrep,vUv+vec2(cos(a),sin(a)*asp)*.006).a); }
+        for(int i=0;i<8;i++){ float a=float(i)*.7854; R=max(R,-textureLod(tPrep,vUv+vec2(cos(a),sin(a)*asp)*.006,0.).a); }
         R=max(R,abs(c.a)); vec3 s=c.rgb; float w=1., av=0.;
-        if(R>.0004) for(int i=0;i<${n};i++){ float r=sqrt((float(i)+.5)/${n}.)*R, a=float(i)*2.3999632+phi*.35; vec4 e=texture2D(tPrep,vUv+vec2(cos(a),sin(a)*asp)*r);
+        if(R>.0004) for(int i=0;i<${n};i++){ float r=sqrt((float(i)+.5)/${n}.)*R, a=float(i)*2.3999632+phi*.35; vec4 e=textureLod(tPrep,vUv+vec2(cos(a),sin(a)*asp)*r,0.);
           float k=e.a<0.?-e.a:min(e.a,abs(c.a)+.0002); k=smoothstep(r-.0008,r+.0004,k)/(.0006+k*k*900.+.0004); s+=e.rgb*k; w+=k; if(e.a<0.) av+=smoothstep(r-.0008,r+.0004,-e.a); }
         gl_FragColor=vec4(s/w,max(smoothstep(.0003,.0014,abs(c.a)),clamp(av/${n}.*2.5,0.,1.))); }`);
     this.compose = passe({ tCouleur: { value: null }, tFlou: { value: null } }, 'uniform sampler2D tCouleur, tFlou; void main(){ vec4 c=texture2D(tCouleur,vUv), f=texture2D(tFlou,vUv); gl_FragColor=vec4(mix(c.rgb,f.rgb,f.a),1.); }');
@@ -3151,6 +3180,45 @@ export function run(cfg) {
     }
   }
   let tOmbres = NaN;
+  // ---- préchauffage : rien ne se compile ni ne part vers la carte graphique pendant la lecture. Un shader lié en route
+  // arrête l'image, de quelques centièmes à plusieurs secondes selon la machine (Windows traduit chaque shader en
+  // Direct3D). On parcourt donc la chronologie derrière l'écran de chargement ; pour chaque jeu de lumières allumées et
+  // chaque état de matière (opaque, transparent, faces) rencontré, on compile puis on dessine une fois les pièces
+  // concernées, même cachées ou hors champ : programmes, textures et maillages sont prêts avant la première image.
+  async function prechauffer(pas = .1) {
+    const objets = [], lampes = [], vus = new Set(), etapes = [], souffle = () => new Promise(r => setTimeout(r, 0));
+    scene.traverse(o => { if (o.isLight) lampes.push(o); else if (o.material) objets.push(o); });
+    const allumee = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+    const etat = t => { enRendu = true; try { runUpdaters(t); } finally { enRendu = false; } updateFold(t); updateLook(t, cfg.look?.(t)); updateCamera(t); };
+    const exposer = pieces => {                    // tout visible, sauf les lampes éteintes ; seules « pieces » se dessinent
+      const on = new Set(lampes.filter(allumee)), avant = [];
+      scene.traverse(o => { avant.push([o, o.visible, o.frustumCulled, o.layers.mask]); o.visible = !o.isLight || on.has(o); o.frustumCulled = false; if (o.material && !pieces.has(o)) o.layers.mask = 0; });
+      return () => avant.forEach(([o, v, f, m]) => { o.visible = v; o.frustumCulled = f; o.layers.mask = m; });
+    };
+    const attentes = []; let pause = performance.now();
+    for (let t = 0; t < TL.D; t += pas) {
+      etat(t);
+      const feu = lampes.filter(allumee).map(l => l.type + +l.castShadow).sort().join(), pieces = new Set();
+      for (const o of objets) for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        const k = `${feu}|${o.id}|${m.id}|${+m.transparent}${m.side}${+(m.alphaTest > 0)}${+m.visible}`;
+        if (!vus.has(k)) { vus.add(k); pieces.add(o); }
+      }
+      if (pieces.size) {
+        etapes.push([t, pieces]); const remettre = exposer(pieces);
+        renderer.setRenderTarget(scenePass?.rt ?? null);
+        try { attentes.push(renderer.compileAsync(scene, camera)); } finally { renderer.setRenderTarget(null); remettre(); }      // lancés tous ensemble : le navigateur les traduit en parallèle
+      }
+      if (performance.now() - pause > 50) { await souffle(); pause = performance.now(); }
+    }
+    await Promise.race([Promise.all(attentes), new Promise(r => setTimeout(r, 30000))]);
+    for (const [t, pieces] of etapes) {
+      etat(t); const remettre = exposer(pieces);
+      try { renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(scenePass?.rt ?? null); renderer.render(scene, camera); } finally { renderer.setRenderTarget(null); remettre(); }
+      await souffle();
+    }
+    renderAt(0); const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));      // la carte a vraiment tout fini
+    window.prechauffage = { etapes: etapes.length, programmes: renderer.info.programs.length };
+  }
   // ---- audit des apparitions : une pièce posée dans world sans life() ni bâtisseur est visible dès l'ouverture
   // du livre (elle flotte au-dessus de la page avant que le monde ne se construise). On simule la chronologie
   // sans rendre d'image et on liste toute pièce en relief déjà visible au début de la double page.
@@ -3268,13 +3336,8 @@ export function run(cfg) {
     return [k, c.toDataURL(k === 'couleur' ? 'image/jpeg' : 'image/png', .9)];
   }));
   if (cfg.gazon !== false && !params.has('nogazon') && !params.has('origine')) semerGazon(pagesTL(), t => { runUpdaters(t); updateFold(t); }, TL.D, cfg.gazon ?? 1);
-  window.renderAt = renderAt; window.renderInfo = () => { let n = 0; scene.traverse(o => { if (o.isMesh) n++; }); return { meshes: n, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }; window.DURATION = D; window.SLOW = SLOW; window.shotStarts = cfg.shots ? cfg.shots.map(s => s.t[0] * SLOW) : null; window.camAt = t => camFn(t / SLOW); window.ready = true;
+  window.renderAt = renderAt; window.renderInfo = () => { let n = 0; scene.traverse(o => { if (o.isMesh) n++; }); return { meshes: n, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }; window.DURATION = D; window.SLOW = SLOW; window.shotStarts = cfg.shots ? cfg.shots.map(s => s.t[0] * SLOW) : null; window.camAt = t => camFn(t / SLOW); window.prechauffer = prechauffer; if (CAPTURE || params.get('t') !== null) window.ready = true;
   window.QUALITE = QUALITE;
-  if (!CAPTURE) setTimeout(() => {      // l'audit est une aide d'auteur : pas sur un téléphone
-    if (LEGER) { renderAt(0); return; }
-    const r = auditAppearances(); renderAt(0);
-    if (r.count) console.warn(`⚠ ${r.count} pièce(s) visible(s) avant la construction (t = ${r.at.toFixed(2)} s) : enveloppe-les dans life() / un bâtisseur`, r.items);
-  }, 0);
   if (CAPTURE) return;
   const fixed = params.get('t');
   if (fixed !== null) { renderAt(+fixed); return; }
@@ -3392,7 +3455,14 @@ export function run(cfg) {
     frames++; if (now - fpsT > 1000) { $('fps').textContent = frames + ' fps'; frames = 0; fpsT = now; }
     requestAnimationFrame(loop);
   };
-  requestAnimationFrame(loop);
+  setTimeout(async () => {
+    if (!LEGER) {      // l'audit est une aide d'auteur : pas sur un téléphone
+      const r = auditAppearances();
+      if (r.count) console.warn(`⚠ ${r.count} pièce(s) visible(s) avant la construction (t = ${r.at.toFixed(2)} s) : enveloppe-les dans life() / un bâtisseur`, r.items);
+    }
+    try { await prechauffer(); } catch (e) { console.warn('préchauffage interrompu :', e); }
+    renderAt(0); window.ready = true; last = fpsT = performance.now(); requestAnimationFrame(loop);
+  }, 0);
 }
 
 // ================================================================ briques ajoutées pour la montgolfière

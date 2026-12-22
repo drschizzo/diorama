@@ -36,6 +36,8 @@ export async function qualite(cwd, arg, dit = console.log) {
   note('caméra posée', faut('camcheck').length ? 'avis' : 'ok', faut('camcheck'));
   { const L = de('zcheck').flatMap(x => x.r.s.filter(l => l.startsWith('  '))); note('pas de scintillement (faces au même plan)', L.length ? 'avis' : 'ok', L); }
   const l = await lance(['leger'], cwd); note('budget mobile', l.code ? 'avis' : 'ok', l.code ? l.s.filter(x => /^\s+!/.test(x)) : []);      // seul : il mesure un temps de construction
+  for (const args of [['fluidite'], ['fluidite', '--legere']]) T.push({ nom: 'fluidite', args, r: await lance(args, cwd) });      // seuls aussi : ils chronomètrent chaque image
+  verdict('fluidite', 'la lecture ne gèle pas (ordinateur et téléphone)', '→ tout créer à la construction ; ./diorama fluidite <nom> [--legere]');
   return fin();
   function fin() { const f = R.filter(r => r.etat === 'faute').length, a = R.filter(r => r.etat === 'avis').length; fs.writeFileSync(path.join(out, 'rapport.json'), JSON.stringify({ date: new Date().toISOString(), fautes: f, avis: a, controles: R }, null, 1));
     dit(f ? `✘ ${f} contrôle(s) en faute, ${a} avis — à corriger avant de publier (${Math.round((Date.now() - t0) / 1000)} s)` : `✔ qualité : tout passe${a ? `, ${a} avis à relire` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);

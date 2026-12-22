@@ -14,7 +14,7 @@
 | `cyc(t, n)` | phase 0..1 de `n` cycles entiers par boucle |
 | `prog`, `smooth`, `easeInOut`, `easeOut`, `spring`, `lerp`, `clamp`, `mod` | interpolation |
 | `seed(n)`, `R(a,b)`, `pick(arr)` | aléatoire déterministe, **à la construction uniquement** |
-| `onUpdate(fn(t))` | fonction appelée à chaque image, `t ∈ [0, D)` ; doit être pure |
+| `onUpdate(fn(t))` | fonction appelée à chaque image, `t ∈ [0, D)` ; doit être pure et ne rien créer (ni pièce, ni matière, ni autre animation : `actor`, `piedsPoses`, `outil` s'appellent à côté, pas dedans) |
 | `dayAmount(t)` | 0 sous le projecteur, 1 en plein jour |
 
 ## Plusieurs doubles pages

@@ -42,6 +42,7 @@ ln -s "$PWD/skill" ~/.claude/skills/diorama   # rend la skill « diorama » disp
 ./diorama qualite <nom>                          # tous les contrôles ci-dessous en une fois, un seul verdict (30 à 90 s)
 ./diorama casting <nom>                          # chaque personnage, seul, sous quatre angles
 ./diorama loopcheck|audit|zcheck|camcheck <nom>
+./diorama fluidite <nom> [--legere]              # ce qui gèlerait la lecture : shader ou texture en route, image trop longue, fuite
 ./diorama contacts <nom> [--tol 4 --flotte 6 --pas 0.1 --tout --ancrages]   # pièces mobiles qui traversent le décor ou flottent (calcul)
 ./diorama decor <nom> [--jeu 6 --tol 12 --at t --tout]              # décor sans appui, ou objets enfoncés l’un dans l’autre (calcul)
 ./diorama video <nom> --w 1920 --h 1080 --fps 30 --loops 2 --out film.mp4

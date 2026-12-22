@@ -1,5 +1,5 @@
 {
-  "courante": "2.2.0",
+  "courante": "2.2.1",
   "versions": {
     "1.0.0": {
       "sha256": "fd366951766fca7cf90311d7e7b1cac082556cc4b79387a0e0216aeeded9a27d",
@@ -60,6 +60,12 @@
       "three": "0.187.0",
       "date": "2026-12-22",
       "note": "Personnages entièrement redessinés (volumes, visages, mains, coiffures, étoffes, enfants), objets tenus et assise justes, plantes qui se dégagent seules, mer, embruns, pluie et foule en briques, sol sous les pieds plus rapide"
+    },
+    "2.2.1": {
+      "sha256": "bb29e74edac274dc3e07dedbb97efb1c99c4dc1feb663e0e9a3dcf76dde51cd0",
+      "three": "0.187.0",
+      "date": "2026-12-22",
+      "note": "Plus de gel en lecture : shaders, textures et maillages préparés derrière l'écran de chargement, sol sous les pieds cherché par tranches (jusqu'à 100 fois plus vite), et une animation ne peut plus en créer une autre à chaque image"
     }
   }
 }

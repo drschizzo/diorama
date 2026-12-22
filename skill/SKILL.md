@@ -170,6 +170,7 @@ un ✘.** Elle ne remplace pas ton œil : elle prépare aussi ce que tu dois reg
 | le décor tient debout | pièces fixes sans appui, objets enfoncés l'un dans l'autre (`decor`) | poser, ou montrer l'attache (corde, potence, console) |
 | tout apparaît en s'animant | pièces visibles avant la construction (`audit`) | `dropIn`, `popUp`, `life()` |
 | la boucle est propre | raccord fin → début (`loopcheck`) | chercher ce qui ne revient pas |
+| la lecture ne gèle pas | shader compilé, texture envoyée ou objet créé en pleine lecture, image à plus de 50 ms de calcul (`fluidite`, ordinateur et téléphone) | tout créer à la construction ; rien dans `onUpdate` |
 | caméra posée, scintillement, budget mobile (avis) | `camcheck`, `zcheck`, `leger` | voir « Pièges connus » |
 
 Les ✘ se corrigent tous. Un avis (!) se lit et se juge : corrige-le, ou dis pourquoi il est voulu. Le détail complet est dans
@@ -186,6 +187,7 @@ Pour reprendre un point précis, les outils séparés :
 ./diorama casting <nom>                                  # les personnages seuls
 ./diorama contacts <nom> --de 23 --a 31                  # une fenêtre seulement (secondes à l'écran, bornée au temps de jeu), pour vérifier une correction en quelques secondes
 ./diorama decor|audit|loopcheck|zcheck|camcheck|leger <nom>
+./diorama fluidite <nom> [--legere]                      # ce qui peut geler la lecture
 ```
 
 Ces commandes se lancent depuis la racine du projet ; les chemins `--out` sont relatifs au dossier du diorama. Depuis `dioramas/<nom>/`, `node ../../moteur/capture.mjs <commande> [options]` fait la même chose.
@@ -257,6 +259,7 @@ Ce qui part : `diorama.json`, `scene.js`, `briques.js`, `apercu/`. Rien d'autre 
 
 - **Échelle d'un sujet scientifique** : les cotes de la page (12,4 × 9) ne changent pas, mais l'unité si : 1 unité vaut un milliard de km pour une orbite, un micromètre pour une cellule. Choisis-la au synopsis, garde-la cohérente sur la page, et dis-la sur la page de fin. Quand un système est trop étiré pour tenir (distances des planètes), compresse les distances et garde l'ordre et les proportions relatives des tailles.
 - **Échelle** (comme paper-world) : page de sol de 12,4 × 9 (les objets hauts tiennent dans un ovale d'environ 9 × 6,3 ; le sol ou la mer peut aller jusqu'à 11 × 7,4), pantin ≈ 0,15 de haut (1 unité ≈ 12 m), maison ≈ 0,3. Compresse les grands monuments, mais garde-les cohérents avec les pantins voisins.
+- **La lecture ne doit jamais geler.** `onUpdate` ne fait que bouger ce qui existe : n'y appelle jamais `actor`, `piedsPoses`, `outil`, `liveRope`, `onUpdate`, ni `new THREE.…Material`, `needsUpdate` ou un dessin de canvas. Une animation créée dans une animation s'ajoute à chaque image, et le livre ralentit jusqu'à s'arrêter (le moteur ≥ 2.2.1 le refuse). Si ta fonction `yAt` parcourt un tableau, garde-le court : elle est appelée pour chaque point de chaque semelle. Une bonne cadence moyenne ne prouve rien : c'est `fluidite` qui fait foi.
 - Les objets qui ne sont pas construits par un bâtisseur doivent être cachés tant que `life` vaut 0, sinon ils apparaissent dans le livre à peine ouvert (vérifie les images à 2 et 4 s). Piège typique : dans un groupe, seul un sous-ensemble passe par `dropIn` (la cabine) et ses voisins posés à la main (le plancher, un phare) restent visibles et flottent au-dessus de la page ouverte. Donne une apparition au **groupe entier** (`onUpdate(t => g.visible = life(t, a, b) > 0)`). `./diorama audit <nom>` simule la fin de l'ouverture et liste chaque pièce en relief déjà visible (`world.children[i]`, couleur, centre, hauteur) ; le lecteur affiche le même avertissement dans la console. `userData.noAudit = true` exclut une pièce volontairement présente d'emblée.
 - **Rien sous la page** (y < 0) : une pièce qui descend sous le sol dépasse sous la page quand elle se relève (liseré au verso de la page de fin). Garde le soleil assez bas (`pos[1]` ≈ 2,3) pour qu'il soit dans le champ.
 - **Interpénétrations** pendant l'ouverture et le pressage (hors de la fenêtre de `contacts`) : regarde image par image (`stills` tous les 0,3 s) l'ouverture de la double page, la chute des premières pièces, puis le pressage vu de profil (`--cam 10.5,3,-1,0,1.4,-2.6`). Une pièce qui pivote doit monter d'au moins son rayon × sin(angle) ; une pièce qui tombe en se balançant ne doit pas s'incliner plus que sa hauteur restante ne le permet (`dropIn` le fait déjà). Les couches du livre tournent toutes autour du même axe de reliure, à distance fixe : leurs angles doivent rester ordonnés (couverture ≥ page de garde ≥ ciel ≥ sol), c'est ce que garantit `bookAngles`.

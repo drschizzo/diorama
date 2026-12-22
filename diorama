@@ -17,6 +17,7 @@
 #   ./diorama qualite <nom>             → TOUS les contrôles en une commande, un seul verdict : à passer avant de dire « fini »
 #   ./diorama casting <nom>             → chaque personnage, seul, sous quatre angles (frames/casting/)
 #   ./diorama contacts <nom>            → pièces mobiles qui traversent le décor ou flottent (calcul, pas à l'œil)
+#   ./diorama fluidite <nom> [--legere] → ce qui gèlerait la lecture : shader compilé ou texture envoyée en route, image trop longue, fuite
 #   ./diorama decor <nom>               → le décor tient-il debout ? pièces sans appui, objets enfoncés l’un dans l’autre
 #   ./diorama stills|sheet|loopcheck|audit|zcheck|camcheck|contacts|decor|eval|video <nom> [options]   (voir moteur/capture.mjs)
 set -e
